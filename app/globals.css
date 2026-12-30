@@ -7,33 +7,38 @@
    berry (#932F6D, above the mean) -> light plum -> copper (#A7754D, below).
    Dark mode is a deep plum anchored on #420039.                             */
 :root {
-  --font-inter: "Inter", system-ui, sans-serif;
+  --font-inter: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --low: 106, 61, 154;
+  --high: 31, 92, 61;
   --color-bg:       #FFFFFF;
   --color-surface:  #FFFFFF;
-  --color-border:   #E9E1E7;
-  --color-text:     #1C1220;
-  --color-muted:    #6E6472;
-  --color-accent:   #932F6D;   /* brand berry */
-  --color-hover:    #FBF5F9;
+  --color-border:   #CFCFCF;
+  --color-text:     #1F2937;
+  --color-muted:    #6B7280;
+  --color-accent:   #3D405B;   /* 538 slate navy */
+  --color-hover:    #F0F0F0;
 
-  /* conditional-format anchors */
-  --heat-green:     #932F6D;   /* positive / high pole (berry) */
-  --heat-lav:       #E9D6E2;   /* mid */
-  --heat-purple:    #A7754D;   /* negative / low pole (copper) */
+  /* conditional-format anchors (538 diverging: green high / purple low) */
+  --heat-green:     #3A7A3A;   /* positive / high pole */
+  --heat-lav:       #E8E8E8;   /* mid */
+  --heat-purple:    #6A3D9A;   /* negative / low pole */
 }
 
 :root[data-theme="dark"] {
-  --color-bg:       #0E0B10;   /* near-black, faint plum */
-  --color-surface:  #16121A;   /* dark neutral charcoal (barely plum) */
-  --color-border:   #47163F;   /* plum border — the purple accent, kept vivid */
-  --color-text:     #F1E9F0;
-  --color-muted:    #9C90A2;
-  --color-accent:   #C95C97;   /* berry pops on the dark surface (nav / toggles) */
-  --color-hover:    #201A24;   /* subtle neutral hover, not saturated */
+  --low: 139, 104, 176;
+  --high: 107, 141, 120;
+  --color-bg:       #0D1117;
+  --color-surface:  #161B22;
+  --color-border:   #2A313C;
+  --color-text:     #E6EDF3;
+  --color-muted:    #9CA3AF;
+  --color-accent:   #C4143A;   /* crimson pops on dark */
+  --color-hover:    #1C2230;
 
-  --heat-green:     #AE4F82;   /* positive / high pole (muted berry, calmer fills) */
-  --heat-lav:       #B79AAC;   /* mid */
-  --heat-purple:    #B5875C;   /* negative / low pole (copper) */
+  --heat-green:     #4ADE80;   /* positive / high pole */
+  --heat-lav:       #3A414C;   /* mid */
+  --heat-purple:    #A78BC9;   /* negative / low pole */
 }
 
 * { box-sizing: border-box; }
@@ -55,15 +60,17 @@ table, .tabular {
 /* ── 538-style data table ────────────────────────────────────────────────── */
 .data-table { width: 100%; border-collapse: collapse; font-size: 0.78rem; }
 .data-table th {
-  text-transform: uppercase; letter-spacing: 0.05em; font-size: 0.65rem; font-weight: 600;
-  color: var(--color-muted); border-bottom: 2px solid var(--color-border);
-  padding: 6px 8px; white-space: nowrap; cursor: pointer; user-select: none; text-align: right;
+  text-transform: uppercase; letter-spacing: 0.03em; font-size: 0.68rem; font-weight: 700;
+  color: var(--color-text); border-bottom: 3px solid var(--color-text); font-family: var(--font-mono);
+  padding: 7px 8px; white-space: nowrap; cursor: pointer; user-select: none; text-align: right;
 }
 .data-table th:first-child, .data-table th.lft { text-align: left; }
-.data-table th:hover { color: var(--color-text); }
+.data-table th:hover { background: var(--color-hover); }
 .data-table td {
-  padding: 6px 8px; border-bottom: 1px solid var(--color-border); white-space: nowrap; text-align: right;
+  padding: 7px 8px; border-bottom: 1px solid var(--color-border); white-space: nowrap; text-align: right;
+  font-family: var(--font-mono);
 }
+.data-table td:first-child, .data-table td.lft, .data-table td:has(a) { font-family: var(--font-inter); }
 .data-table td.lft { text-align: left; }
 .data-table tr:last-child td { border-bottom: none; }
 .data-table tbody tr:hover td { background: var(--color-hover); }
@@ -92,13 +99,20 @@ table, .tabular {
 }
 
 .section-heading {
-  font-size: 0.65rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em;
-  color: var(--color-muted); margin-bottom: 6px;
+  font-family: var(--font-mono); font-size: 0.72rem; font-weight: 400; text-transform: uppercase;
+  letter-spacing: 0.02em; color: var(--color-muted); margin-bottom: 8px;
 }
 .stat-card {
   background: var(--color-surface); border: 1px solid var(--color-border);
-  border-radius: 14px; padding: 16px;
+  border-radius: 6px; padding: 16px;
 }
+/* 538 helpers */
+.caps { font: 13px/1.4 var(--font-mono); text-transform: uppercase; color: var(--color-muted); }
+.rule-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end;
+  gap: 8px; border-bottom: 3px solid var(--color-text); padding-bottom: 6px; margin-bottom: 14px; }
+.rule-head h2 { font-size: 21px; font-weight: 700; letter-spacing: -0.01em; }
+main h1 { letter-spacing: -0.02em; }
+main table { font-variant-numeric: tabular-nums; }
 .pill {
   padding: 6px 12px; border-radius: 8px; font-size: 0.72rem; font-weight: 600;
   text-transform: uppercase; letter-spacing: 0.03em; cursor: pointer; white-space: nowrap;
@@ -241,7 +255,7 @@ table, .tabular {
 :root[data-theme="dark"] .recharts-cartesian-axis-tick text { fill: var(--color-muted) !important; }
 
 /* ── scoreboard ticker (below the nav) ───────────────────────────────────── */
-.ticker-wrap { position: sticky; top: 48px; z-index: 40; overflow: hidden;
+.ticker-wrap { position: relative; overflow: hidden;
   border-bottom: 1px solid var(--color-border); background: var(--color-surface); }
 .ticker-track { display: inline-flex; align-items: center; white-space: nowrap;
   will-change: transform; animation: ticker-scroll linear infinite; }
