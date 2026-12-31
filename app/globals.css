@@ -28,13 +28,13 @@
 :root[data-theme="dark"] {
   --low: 139, 104, 176;
   --high: 107, 141, 120;
-  --color-bg:       #0D1117;
-  --color-surface:  #161B22;
-  --color-border:   #2A313C;
+  --color-bg:       #1A1F27;   /* lighter black */
+  --color-surface:  #232A34;
+  --color-border:   #353D49;
   --color-text:     #E6EDF3;
   --color-muted:    #9CA3AF;
-  --color-accent:   #C4143A;   /* crimson pops on dark */
-  --color-hover:    #1C2230;
+  --color-accent:   #3FB950;   /* green pops on dark */
+  --color-hover:    #2B333F;
 
   --heat-green:     #4ADE80;   /* positive / high pole */
   --heat-lav:       #3A414C;   /* mid */
