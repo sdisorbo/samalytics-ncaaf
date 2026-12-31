@@ -29,7 +29,9 @@ export function getField(season: string): { field: FieldTeam[]; format: string }
     for (const rd of Object.values(actual.rounds)) {
       for (const g of rd) {
         for (const s of [g.top, g.bottom]) {
-          if (s.seed == null || byAbbr.has(s.abbr)) continue;
+          // skip placeholder slots (e.g. an undecided "TBD" semifinalist) — they
+          // carry no real seed and must not drag the field onto the fallback path
+          if (s.seed == null || s.seed < 1 || s.seed > 12 || s.abbr === "TBD" || byAbbr.has(s.abbr)) continue;
           const e = info.get(s.abbr);
           if (!e) allRated = false;
           byAbbr.set(s.abbr, {

@@ -180,10 +180,13 @@ def build_season_espn(year):
     def slot(c, played):
         t = c["team"]
         sc = c.get("score")
+        sd = (c.get("curatedRank") or {}).get("current")
+        if not (isinstance(sd, int) and 1 <= sd <= 12):  # ESPN uses 99 for a TBD/unseeded team
+            sd = None
         return {"abbr": t.get("abbreviation") or t.get("shortDisplayName") or "TBD",
                 "team": t.get("location") or t.get("shortDisplayName") or t.get("displayName") or "TBD",
                 "logo": t.get("logo"),
-                "seed": (c.get("curatedRank") or {}).get("current"),
+                "seed": sd,
                 "score": (int(sc) if played and sc not in (None, "") else None)}
 
     rounds = {"R1": [], "QF": [], "SF": [], "F": []}
