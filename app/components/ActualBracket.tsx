@@ -7,12 +7,13 @@ const ROUND_ORDER = ["R1", "QF", "SF", "F"];
 function Slot({ s, state }: { s: PlayoffSlot; state: "win" | "loss" | "upcoming" }) {
   const dim = state === "loss";
   return (
-    <div className="brk-slot" data-win={state === "win"} style={dim ? { opacity: 0.5 } : undefined}>
+    <div className="brk-slot" data-win={state === "win"} style={dim ? { opacity: 0.55 } : undefined}>
       <span className="brk-seed">{s.seed ?? ""}</span>
       {s.logo ? <img src={s.logo} alt={s.abbr} className="brk-logo"
         style={dim ? { filter: "grayscale(55%)" } : undefined} loading="lazy" /> : null}
       <span className="brk-abbr">{s.abbr}</span>
-      <span className="brk-pct" style={state === "win" ? { color: "var(--color-accent)" } : undefined}>{s.score ?? ""}</span>
+      {s.winP != null && <span className="brk-pct" title="Model's projected win chance">{Math.round(s.winP * 100)}%</span>}
+      {s.score != null && <span className="brk-score" style={state === "win" ? { color: "var(--color-accent)" } : undefined}>{s.score}</span>}
     </div>
   );
 }
@@ -23,7 +24,9 @@ export default function ActualBracket({ season }: { season: string }) {
   const columns = ROUND_ORDER.filter((r) => data.rounds[r]?.length);
 
   return (
-    <div className="brk-scroll">
+    <>
+      <div className="caps mb-2" style={{ fontSize: "0.6rem" }}>% = model&apos;s projected win chance per matchup · scores are the actual result</div>
+      <div className="brk-scroll">
       <div className="brk-row">
         {columns.map((r) => (
           <div key={r} className="brk-col">
@@ -51,6 +54,7 @@ export default function ActualBracket({ season }: { season: string }) {
           </div>
         </div>
       </div>
-    </div>
+      </div>
+    </>
   );
 }

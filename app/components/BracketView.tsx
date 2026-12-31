@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { SEASONS, SEASON_LABEL, DEFAULT_SEASON, type Season } from "../lib/data";
-import { getField, buildGames, simulate, applyPick, clearPick, type SlotView, type GameView } from "../lib/bracket";
+import { getField, buildGames, simulate, applyPick, clearPick, completedForced, type SlotView, type GameView } from "../lib/bracket";
 import { hasActual, PLAYOFFS } from "../lib/playoffs";
 import ActualBracket from "./ActualBracket";
 
@@ -27,9 +27,12 @@ export default function BracketView() {
   const { field, format } = useMemo(() => getField(season), [season]);
   const games = useMemo(() => buildGames(field, format), [field, format]);
   const teamMap = useMemo(() => new Map(field.map((t) => [t.abbr, t])), [field]);
-  const sim = useMemo(() => simulate(field, games, forced), [field, games, forced]);
+  // games already played in the live bracket — locked and carried forward
+  const played = useMemo(() => (inProgress ? completedForced(season, games, field) : {}), [inProgress, season, games, field]);
+  const sim = useMemo(() => simulate(field, games, { ...played, ...forced }), [field, games, played, forced]);
 
   function pick(gid: string, abbr: string) {
+    if (played[gid]) return; // can't change a game that already happened
     setForced((f) => (f[gid] === abbr ? clearPick(gid, abbr, f, games) : applyPick(gid, abbr, f, games)));
   }
 
@@ -46,11 +49,13 @@ export default function BracketView() {
   const Slot = ({ gid, sv, winner }: { gid: string; sv: SlotView; winner: boolean }) => {
     const t = teamMap.get(sv.abbr);
     if (!t) return null;
+    const locked = !!played[gid];
     const op = sv.forced ? 1 : 0.3 + 0.7 * sv.winP;
     const gray = sv.forced ? 0 : Math.round((1 - sv.winP) * 55);
     return (
       <button className="brk-slot" data-forced={sv.forced} data-win={winner && !sv.forced}
-        onClick={() => pick(gid, sv.abbr)} title={`Click to advance ${t.name}`}>
+        onClick={() => pick(gid, sv.abbr)} disabled={locked} style={locked ? { cursor: "default" } : undefined}
+        title={locked ? `${t.name} — result` : `Click to advance ${t.name}`}>
         <span className="brk-seed">{t.seed}</span>
         {t.logo ? <img src={t.logo} alt={sv.abbr} className="brk-logo" loading="lazy"
           style={{ opacity: op, filter: `grayscale(${gray}%)` }} /> : null}
@@ -79,6 +84,7 @@ export default function BracketView() {
         )}
         <span className="text-2xs text-s-muted ml-auto hidden md:block">
           {showActual ? (inProgress ? "Live bracket. Completed games in color; upcoming games faded." : "Final bracket. Winners in color, scores at right.")
+            : inProgress ? "Played games locked in; faded = less likely to advance. Click any upcoming team to send it through."
             : "Faded = less likely to advance. Click any team to send it through, and the rest update."}
         </span>
       </div>
@@ -121,10 +127,11 @@ export default function BracketView() {
       <p className="text-2xs text-s-muted mt-3 leading-relaxed max-w-3xl">
         {showActual
           ? "The actual College Football Playoff: real field, seeds, and scores. Switch to Projected to replay it as a what-if from end-of-season Elo."
-          : <>The bracket assumes the projected {format === "cfp12" ? "12" : "4"}-team field (see the Standings
-            page). Each percentage is a team&apos;s chance to win that game and advance, from a Monte-Carlo of the
-            bracket played off end-of-season Elo (first-round higher seeds host; later rounds are neutral). Pin a
-            team and its whole path locks in, so you can play out any what-if and watch the odds shift.</>}
+          : <>The bracket uses the {actualAvail ? "actual" : `projected ${format === "cfp12" ? "12" : "4"}`}-team
+            field{actualAvail ? " and seeds" : " (see the Standings page)"}. Each percentage is a team&apos;s chance to
+            win that game and advance, from a Monte-Carlo of the bracket played off end-of-season Elo (first-round
+            higher seeds host; later rounds are neutral).{inProgress ? " Games already played are locked in and carried forward." : ""} Pin
+            a team and its whole path locks in, so you can play out any what-if and watch the odds shift.</>}
       </p>
     </>
   );

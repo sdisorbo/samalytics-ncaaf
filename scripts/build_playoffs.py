@@ -215,6 +215,28 @@ def build_season_espn(year):
     return {"format": fmt, "field_size": 12 if fmt == "cfp12" else 4, "rounds": rounds, "champion": champ}
 
 
+def _attach_winp(s, year):
+    """Add each team's model win probability for its actual matchup, from the same
+    end-of-season Elo the projected bracket uses (R1 higher seed hosts; else neutral)."""
+    try:
+        import build_data as bd
+        teams = json.loads((OUT / "elo.json").read_text())[str(year)]["teams"]
+    except Exception:
+        return s
+    elo = {t["abbr"]: t["elo"] for t in teams}
+    nm = {norm(t["name"]): t["elo"] for t in teams}
+    look = lambda sl: elo.get(sl["abbr"]) if sl["abbr"] in elo else nm.get(norm(sl["team"]))
+    for rd, games in s["rounds"].items():
+        for g in games:
+            ea, eb = look(g["top"]), look(g["bottom"])
+            if ea is None or eb is None:
+                g["top"]["winP"] = g["bottom"]["winP"] = None
+                continue
+            p = bd.win_prob(ea, eb, bd.HFA if rd == "R1" else 0.0)  # top is the home/host side
+            g["top"]["winP"], g["bottom"]["winP"] = round(p, 3), round(1 - p, 3)
+    return s
+
+
 def main():
     import time
     # start from the committed file so a transient CFBD failure for one season
@@ -232,6 +254,7 @@ def main():
             s = build_season_espn(y)        # ESPN fallback (quota-free, in-progress)
             src = "espn"
         if s:
+            _attach_winp(s, y)
             out[str(y)] = s
             n = sum(len(v) for v in s["rounds"].values())
             ch = s["champion"]["abbr"] if s["champion"] else "in progress"

@@ -4,6 +4,7 @@
 // pin outcomes ("this team wins this game"); pins lock that team's whole path,
 // and every other number recomputes conditional on them.
 import { ELO } from "./data";
+import { PLAYOFFS, hasActual } from "./playoffs";
 
 const HFA = 65; // matches scripts/build_data.py (higher seed hosts the first round)
 
@@ -18,10 +19,67 @@ export type FieldTeam = { abbr: string; name: string; logo: string | null; seed:
 
 export function getField(season: string): { field: FieldTeam[]; format: string } {
   const d = ELO[season];
+  // Once the real field is known, project THAT field forward (real teams + real
+  // seeds), not the pre-tournament `made` projection — so the two tabs agree.
+  const actual = hasActual(season) ? PLAYOFFS[season] : null;
+  if (actual) {
+    const info = new Map(d.teams.map((t) => [t.abbr, t]));
+    const byAbbr = new Map<string, FieldTeam>();
+    let allRated = true;
+    for (const rd of Object.values(actual.rounds)) {
+      for (const g of rd) {
+        for (const s of [g.top, g.bottom]) {
+          if (s.seed == null || byAbbr.has(s.abbr)) continue;
+          const e = info.get(s.abbr);
+          if (!e) allRated = false;
+          byAbbr.set(s.abbr, {
+            abbr: s.abbr, name: s.team, logo: s.logo ?? e?.logo ?? null,
+            seed: s.seed, bye: s.seed <= 4, elo: e?.elo ?? 1500, conf: e?.conf ?? "",
+          });
+        }
+      }
+    }
+    const field = [...byAbbr.values()];
+    // Only trust the real field if every team has a real Elo to simulate with.
+    if (allRated && field.length >= (actual.field_size ?? field.length)) return { field, format: actual.format };
+  }
   const field = d.teams
     .filter((t) => t.made && t.seed != null)
     .map((t) => ({ abbr: t.abbr, name: t.name, logo: t.logo, seed: t.seed as number, bye: t.bye, elo: t.elo, conf: t.conf }));
   return { field, format: d.format };
+}
+
+// Lock in games that have already been played, so a live projected bracket
+// carries the real survivors forward instead of re-simulating finished games.
+// Each model game's slots resolve to a set of seeds; an actual result is matched
+// to the model game whose two slots can hold the two seeds that played.
+export function completedForced(season: string, games: Game[], field: FieldTeam[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!hasActual(season)) return out;
+  const gmap = new Map(games.map((g) => [g.id, g]));
+  const seedOf = new Map(field.map((t) => [t.abbr, t.seed]));
+  const reach = (slot: Slot): Set<number> => {
+    if (slot.fixed !== undefined) {
+      const s = seedOf.get(slot.fixed);
+      return new Set(s != null ? [s] : []);
+    }
+    const g = gmap.get(slot.from!)!;
+    return new Set([...reach(g.a), ...reach(g.b)]);
+  };
+  const ra = new Map(games.map((g) => [g.id, reach(g.a)]));
+  const rb = new Map(games.map((g) => [g.id, reach(g.b)]));
+  for (const rd of Object.values(PLAYOFFS[season].rounds)) {
+    for (const ag of rd) {
+      if (ag.winner == null || ag.top.seed == null || ag.bottom.seed == null) continue;
+      const ts = ag.top.seed, bs = ag.bottom.seed;
+      const mg = games.find((g) => {
+        const A = ra.get(g.id)!, B = rb.get(g.id)!;
+        return (A.has(ts) && B.has(bs)) || (A.has(bs) && B.has(ts));
+      });
+      if (mg) out[mg.id] = ag.winner === "top" ? ag.top.abbr : ag.bottom.abbr;
+    }
+  }
+  return out;
 }
 
 export function buildGames(field: FieldTeam[], format: string): Game[] {
