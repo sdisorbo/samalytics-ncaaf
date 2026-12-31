@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import clsx from "clsx";
+import SiteSwitcher from "./SiteSwitcher";
 import GlobalSearch from "./GlobalSearch";
 
 const LINKS = [
@@ -56,6 +57,7 @@ export default function Nav() {
             <img src="/logo-mark.svg" alt="" width={28} height={28} className="w-6 h-6 sm:w-7 sm:h-7" />
             <span>Samalytics<span className="font-normal" style={{ color: "var(--color-muted)" }}> | </span><span className="font-bold" style={{ color: "var(--color-accent)" }}>NCAAF</span></span>
           </Link>
+          <div className="-ml-1.5"><SiteSwitcher /></div>
           <div className="flex items-center gap-1 ml-auto">
             <GlobalSearch />
             <ThemeToggle />
