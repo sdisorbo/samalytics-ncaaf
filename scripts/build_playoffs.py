@@ -73,9 +73,12 @@ def team_meta(year):
 
 
 def _game_slot(g):
-    return {"top": {"name": g["homeTeam"], "score": g["homePoints"]},
-            "bottom": {"name": g["awayTeam"], "score": g["awayPoints"]},
-            "winner": "top" if g["homePoints"] > g["awayPoints"] else "bottom"}
+    hp, ap = g.get("homePoints"), g.get("awayPoints")
+    played = hp is not None and ap is not None
+    winner = ("top" if hp > ap else "bottom") if played else None
+    return {"top": {"name": g["homeTeam"], "score": hp},
+            "bottom": {"name": g["awayTeam"], "score": ap},
+            "winner": winner}
 
 
 def _finalize(fmt, field_size, rounds_raw, meta, seed):
@@ -92,7 +95,7 @@ def _finalize(fmt, field_size, rounds_raw, meta, seed):
         out.sort(key=lambda gm: min(gm["top"]["seed"] or 99, gm["bottom"]["seed"] or 99))
         rounds[rd] = out
     champ = None
-    if rounds.get("F"):
+    if rounds.get("F") and rounds["F"][0]["winner"]:
         f = rounds["F"][0]
         champ = f[f["winner"]]
     return {"format": fmt, "field_size": field_size, "rounds": rounds, "champion": champ}
@@ -103,19 +106,23 @@ def build_season(year):
         games = cfbd.get("/games", year=year, seasonType="postseason")
     except Exception:
         return None
+    # include scheduled-but-unplayed games too, so an in-progress bracket shows
+    # upcoming quarterfinals/semis (not just completed rounds)
     fbs_games = [g for g in games
-                 if g.get("homeClassification") == "fbs" and g.get("awayClassification") == "fbs"
-                 and g.get("homePoints") is not None and g.get("awayPoints") is not None]
+                 if g.get("homeClassification") == "fbs" and g.get("awayClassification") == "fbs"]
     cfp = [(round_of(g.get("notes")), g) for g in fbs_games if round_of(g.get("notes"))]
-    champ_game = next((g for rd, g in cfp if rd == "F"), None)
-    if not champ_game:
+    if not cfp:
         return None
     meta = team_meta(year)
     ranks = committee_ranks(year)
+    has_r1qf = any(rd in ("R1", "QF") for rd, _ in cfp)
 
     # ── 4-team era: only the title game is CFP-tagged. Rebuild the semifinals
     #    from the committee top 4 (seeds 1-4) and the actual games between them.
-    if not any(rd in ("R1", "QF") for rd, _ in cfp):
+    if not has_r1qf:
+        champ_game = next((g for rd, g in cfp if rd == "F" and g.get("homePoints") is not None), None)
+        if not champ_game:
+            return None
         top4 = sorted([n for n in ranks if ranks[n] <= 4], key=lambda n: ranks[n])[:4]
         if len(top4) < 4:
             return None

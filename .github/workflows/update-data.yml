@@ -12,11 +12,15 @@ name: Update NCAAF data
 on:
   workflow_dispatch: {}
   schedule:
-    - cron: '0 4 * * 6'     # Fri 11:00 PM ET  (Friday night, after Fri games)
-    - cron: '0 14 * * 6'    # Sat  9:00 AM ET  (Saturday morning)
-    - cron: '0 22 * * 6'    # Sat  5:00 PM ET  (after the afternoon slate)
-    - cron: '0 4 * * 0'     # Sat 11:00 PM ET  (after the night slate)
-    - cron: '0 14 * * 0'    # Sun  9:00 AM ET  (Sunday morning, weekend final)
+    # daily morning + evening so the postseason (CFP first round, quarters, semis,
+    # final — which fall on weekdays) refreshes every day; the in-season gate skips
+    # off-season days cheaply.
+    - cron: '0 14 * * *'    # 9:00 AM ET daily  (picks up the prior day's results)
+    - cron: '0 1 * * *'     # 8:00 PM ET daily  (evening games)
+    # extra Saturday coverage for the dense regular-season slate
+    - cron: '0 4 * * 6'     # Fri 11:00 PM ET
+    - cron: '0 22 * * 6'    # Sat  5:00 PM ET
+    - cron: '0 4 * * 0'     # Sat 11:00 PM ET
 
 concurrency:
   group: update-data
@@ -84,8 +88,11 @@ jobs:
         env:
           CFBD_API_KEY: ${{ secrets.CFBD_API_KEY }}
         run: |
-          python scripts/build_wins.py || echo "build_wins failed — keeping existing wins.json"
+          # build_playoffs first — it's light (~3 calls/season) and drives the live
+          # bracket, so it must run before build_wins/build_alice exhaust the
+          # CFBD free-tier budget.
           python scripts/build_playoffs.py || echo "build_playoffs failed — keeping existing playoffs.json"
+          python scripts/build_wins.py || echo "build_wins failed — keeping existing wins.json"
           python scripts/build_alice.py || echo "build_alice failed — keeping existing models.json"
 
       - name: Commit & push if changed
