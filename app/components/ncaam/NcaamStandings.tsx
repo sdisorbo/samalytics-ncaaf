@@ -1,6 +1,6 @@
 "use client";
 import { Fragment, useMemo, useState } from "react";
-import { ELO, type NcaamTeam } from "../../lib/ncaam";
+import { ELO, ELO_RANK, type NcaamTeam } from "../../lib/ncaam";
 import { eloTextColor } from "../../lib/teams";
 
 type Mode = "all" | "conf";
@@ -79,13 +79,14 @@ export default function NcaamStandings() {
                 <th>Record</th>
                 {th("win_pct", "PCT")}
                 {th("elo", "Elo")}
+                <th>Elo rk</th>
                 {th("ap", "AP")}
               </tr>
             </thead>
             <tbody>
               {sections.map((sec, si) => (
                 <Fragment key={sec.title ?? `s${si}`}>
-                  {sec.title && <tr className="grp-row"><td className="lft" colSpan={7}>{sec.title}</td></tr>}
+                  {sec.title && <tr className="grp-row"><td className="lft" colSpan={8}>{sec.title}</td></tr>}
                   {sec.rows.map((t, ri) => (
                     <tr key={t.abbr}>
                       <td className="lft text-s-muted stk stk0 font-semibold">{ri + 1}</td>
@@ -100,6 +101,7 @@ export default function NcaamStandings() {
                       <td className="tabular">{t.record.w}-{t.record.l}</td>
                       <td>{t.win_pct.toFixed(3).replace(/^0/, "")}</td>
                       <td className="font-bold" style={{ color: eloTextColor(t.elo) }}>{t.elo.toFixed(0)}</td>
+                      <td className="text-s-muted tabular">#{ELO_RANK[t.abbr]}</td>
                       <td className="text-s-muted tabular">{t.ap_rank ? `#${t.ap_rank}` : "-"}</td>
                     </tr>
                   ))}

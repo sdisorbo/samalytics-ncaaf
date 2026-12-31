@@ -27,13 +27,15 @@ from collections import defaultdict
 from pathlib import Path
 
 # ── model constants ─────────────────────────────────────────────────────────
-SEASON    = 2027           # the 2026-27 season
-START     = datetime.date(2026, 11, 1)
+SEASON    = 2027           # the 2026-27 season (ESPN labels it 2027)
+HISTORY   = [2024, 2025, 2026]  # prior seasons run to seed this year's preseason Elo
 BASE      = 1500.0
 K         = 28.0           # basketball: many games, moderate update speed
 HFA       = 100.0          # home advantage (~3.5 pts)
 NON_D1    = 1300.0         # fixed rating for non-Division-I opponents (not tracked)
+CARRY     = 0.60           # offseason: new = 1500 + CARRY*(old-1500) (regress 40%)
 AHEAD     = 8              # days of upcoming games to include
+TODAY     = datetime.date.today()
 
 OUT   = Path(__file__).resolve().parent.parent / "data" / "ncaam"
 CACHE = Path(__file__).resolve().parent / ".cache" / "ncaam"
@@ -107,13 +109,20 @@ def load_conferences():
 
 
 # ── games (date-by-date scoreboard) ──────────────────────────────────────────
-def load_games(end: datetime.date):
-    """Return chronological games + a {team_id: meta} map harvested from them."""
+def season_dates(season: int, current: bool = False):
+    """Rough (Nov 1 → Apr 15) window for a men's-basketball season."""
+    start = datetime.date(season - 1, 11, 1)
+    end = (TODAY + datetime.timedelta(days=AHEAD)) if current else datetime.date(season, 4, 15)
+    return start, end
+
+
+def load_games(start: datetime.date, end: datetime.date):
+    """Return chronological games + a {team_id: meta} map harvested from them.
+    Dates within 3 days of today get a short TTL; everything else is cached long."""
     games, meta = [], {}
-    d = START
-    last = end + datetime.timedelta(days=AHEAD)
-    while d <= last:
-        recent = abs((end - d).days) <= 3
+    d = start
+    while d <= end:
+        recent = abs((TODAY - d).days) <= 3
         sb = fetch(f"{SITE}/scoreboard?dates={d.strftime('%Y%m%d')}&groups=50&limit=400",
                    f"sb_{d.strftime('%Y%m%d')}", ttl_days=0.1 if recent else 120)
         d += datetime.timedelta(days=1)
@@ -174,27 +183,80 @@ def load_rankings(meta):
     return out, ap_by_tid
 
 
+# ── Elo runner + preseason seeding ───────────────────────────────────────────
+def run_elo(games, elo, d1):
+    """Apply margin-adjusted Elo over `games`, updating `elo` for D-I teams only.
+    Non-D-I opponents act as a fixed NON_D1 rating and are never stored."""
+    def g_elo(tid):
+        if tid in elo:
+            return elo[tid]
+        return BASE if tid in d1 else NON_D1
+    for g in games:
+        if not g["completed"] or g["hs"] is None or g["as"] is None:
+            continue
+        h, a = g["home"], g["away"]
+        if h is None or a is None:
+            continue
+        nh, na = update(g_elo(h), g_elo(a), g["hs"], g["as"], g["neutral"])
+        if h in d1:
+            elo[h] = nh
+        if a in d1:
+            elo[a] = na
+
+
+PRESEASON_FP = OUT / "preseason.json"
+
+
+def preseason_ratings(d1):
+    """Carried Elo entering the current season: run the prior HISTORY seasons
+    with an offseason regression toward 1500 between each. Cached to
+    preseason.json (fixed for the whole season) so the daily build stays light —
+    delete that file to recompute from scratch."""
+    if PRESEASON_FP.exists():
+        try:
+            return {k: float(v) for k, v in json.loads(PRESEASON_FP.read_text()).items()}
+        except Exception:
+            pass
+    elo = {}
+    for s in HISTORY:
+        games, _ = load_games(*season_dates(s))
+        run_elo(games, elo, d1)
+        for tid in list(elo):                 # offseason regression
+            elo[tid] = round(1500 + CARRY * (elo[tid] - 1500), 2)
+    OUT.mkdir(parents=True, exist_ok=True)
+    PRESEASON_FP.write_text(json.dumps(elo, separators=(",", ":")))
+    return elo
+
+
 # ── build ────────────────────────────────────────────────────────────────────
 def main():
-    today = datetime.date.today()
+    today = TODAY
     team_conf, conf_short = load_conferences()
-    games, meta = load_games(today)
+    games, meta = load_games(*season_dates(SEASON, current=True))
     rankings, ap_by_tid = load_rankings(meta)
 
     d1 = set(team_conf)                       # authoritative Division-I set
+    pre = preseason_ratings(d1)               # carried ratings from the last 3 seasons
     rec = defaultdict(lambda: {"w": 0, "l": 0})
     crec = defaultdict(lambda: {"w": 0, "l": 0})
     trend = defaultdict(list)
     seen_dates = defaultdict(set)
-    elo = {}
+    elo = {tid: r for tid, r in pre.items() if tid in d1}   # start from carried Elo
 
     def get_elo(tid):
-        if tid not in elo:
-            elo[tid] = BASE if tid in d1 else NON_D1
-        return elo[tid]
+        if tid in elo:
+            return elo[tid]
+        return BASE if tid in d1 else NON_D1
 
     def conf_of(tid):
         return team_conf.get(tid, "Independent")
+
+    # anchor each seeded team's trend at the season opener, so the chart line
+    # starts from its carried rating rather than a flat 1500.
+    start_iso = season_dates(SEASON, current=True)[0].isoformat()
+    for tid, r in elo.items():
+        trend[tid].append({"date": start_iso, "rating": round(r, 1)})
+        seen_dates[tid].add(start_iso)
 
     for g in games:
         if not g["completed"] or g["hs"] is None or g["as"] is None:
@@ -279,11 +341,10 @@ def main():
         "n_games": sum(1 for g in games if g["completed"]),
     }, separators=(",", ":")))
     (OUT / "games.json").write_text(json.dumps({"season": season_label, "games": gout}, separators=(",", ":")))
-    (OUT / "rankings.json").write_text(json.dumps({"season": season_label, "poll": "AP Top 25", "ranks": rankings}, separators=(",", ":")))
 
     top = teams[0] if teams else {}
     print(f"NCAAM {season_label}: {len(teams)} teams, {sum(1 for g in games if g['completed'])} games, "
-          f"top Elo {top.get('abbr')} {top.get('elo')}, {len(rankings)} ranked")
+          f"top Elo {top.get('abbr')} {top.get('elo')}, {len(rankings)} AP")
 
 
 if __name__ == "__main__":

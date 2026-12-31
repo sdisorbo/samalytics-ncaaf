@@ -21,7 +21,6 @@ export const NAV_LINKS: Record<Sport, { href: string; label: string }[]> = {
   ],
   ncaam: [
     { href: "/ncaam", label: "Standings" },
-    { href: "/ncaam/rankings", label: "Rankings" },
     { href: "/ncaam/games", label: "Games" },
     { href: "/ncaam/elo", label: "Elo Ratings" },
   ],

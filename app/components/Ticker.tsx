@@ -55,10 +55,11 @@ export default function Ticker() {
   const sport = sportFromPath(usePathname());
 
   if (sport === "ncaam") {
+    const etDay = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
     const done = BB_GAMES.filter((g) => g.completed && g.hs != null);
     if (!done.length) return null;
-    const lastDay = done.reduce((m, g) => (g.date.slice(0, 10) > m ? g.date.slice(0, 10) : m), "");
-    const games = done.filter((g) => g.date.slice(0, 10) === lastDay)
+    const lastDay = done.reduce((m, g) => { const d = etDay(g.date); return d > m ? d : m; }, "");
+    const games = done.filter((g) => etDay(g.date) === lastDay)
       .sort((a, b) => Math.abs(a.homeWinP - 0.5) - Math.abs(b.homeWinP - 0.5)); // closest games lead
     return marquee(games.map((g, i) => <BbItem key={`${g.away}-${g.home}-${i}`} g={g} />), "Latest scoreboard");
   }
