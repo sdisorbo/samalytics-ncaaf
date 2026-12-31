@@ -1,27 +1,28 @@
-name: Update NCAAF data
+name: Update NCAAF + NCAAM data
 
-# Rebuilds data/*.json from live ESPN college-football data and commits any
-# changes. Runs on a game-weekend cadence, but ONLY while the NCAAF season is
-# actually happening: the gate below checks ESPN for FBS games within ±9 days
-# and no-ops the job otherwise, so it self-starts when the season kicks off in
-# late August and self-stops once the season is over for the year.
+# Rebuilds data/*.json (football) and data/ncaam/*.json (men's basketball) from
+# live ESPN data and commits any changes. Each sport has its own in-season gate:
+# the job checks ESPN for games within ±9 days per sport and only runs that
+# sport's builds when it's active. Football self-stops in January; basketball
+# keeps refreshing through its March/April postseason. The whole job no-ops
+# cheaply when neither sport has a game near today.
 #
 # GitHub Actions cron is UTC-only. Times below are tuned to Eastern STANDARD
-# time (UTC-5); in Aug–early Nov (Eastern DAYLIGHT time) each run lands ~1 hour
-# later in ET, which is fine for a data refresh.
+# time (UTC-5); in daylight-time months each run lands ~1 hour later in ET,
+# which is fine for a data refresh.
 on:
   workflow_dispatch: {}
   schedule:
-    # daily morning + evening so the postseason (CFP first round, quarters, semis,
-    # final — which fall on weekdays) refreshes every day; the in-season gate skips
+    # daily morning + evening so both postseasons (CFP + the basketball stretch
+    # run, which fall on weekdays) refresh every day; the in-season gates skip
     # off-season days cheaply.
     - cron: '0 14 * * *'    # 9:00 AM ET daily  (picks up the prior day's results)
     - cron: '0 1 * * *'     # 8:00 PM ET daily  (evening games)
-    # extra Saturday coverage for the dense regular-season slate
+    # extra Saturday coverage for the dense regular-season slates
     - cron: '0 4 * * 6'     # Fri 11:00 PM ET
     - cron: '0 22 * * 6'    # Sat  5:00 PM ET
     - cron: '0 4 * * 0'     # Sat 11:00 PM ET
-    - cron: '0 15 * * 0'    # Sun 10:00 AM ET  (weekly: win totals + ALICE)
+    - cron: '0 15 * * 0'    # Sun 10:00 AM ET  (weekly: football win totals + ALICE)
 
 concurrency:
   group: update-data
@@ -34,15 +35,13 @@ jobs:
   update:
     runs-on: ubuntu-latest
     steps:
-      - name: NCAAF season active? (FBS games within ±9 days)
+      - name: Which sports are in season? (games within ±9 days)
         id: gate
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json, urllib.request, datetime
-          def active():
-              now = datetime.datetime.now(datetime.timezone.utc)
-              url = ("https://site.api.espn.com/apis/site/v2/sports/football/"
-                     "college-football/scoreboard?groups=80")
+          now = datetime.datetime.now(datetime.timezone.utc)
+          def active(url):
               try:
                   req = urllib.request.Request(url, headers={"User-Agent": "curl/8.1"})
                   d = json.loads(urllib.request.urlopen(req, timeout=30).read())
@@ -56,38 +55,43 @@ jobs:
                   if abs((dt - now).days) <= 9:
                       return True
               return False
-          print("in_season=true" if active() else "in_season=false")
+          fb = active("https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard?groups=80")
+          bb = active("https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/scoreboard?groups=50")
+          print("football=true" if fb else "football=false")
+          print("basketball=true" if bb else "basketball=false")
+          print("run=true" if (fb or bb) else "run=false")
           PY
           if [ "${{ github.event_name }}" = "schedule" ]; then
-            grep -q 'in_season=true' "$GITHUB_OUTPUT" || echo "Off-season — no FBS games near today; skipping."
+            grep -q 'run=true' "$GITHUB_OUTPUT" || echo "Off-season for both sports — skipping."
           fi
 
       - name: Checkout
-        if: steps.gate.outputs.in_season == 'true' || github.event_name == 'workflow_dispatch'
+        if: steps.gate.outputs.run == 'true' || github.event_name == 'workflow_dispatch'
         uses: actions/checkout@v4
 
       - name: Set up Python
-        if: steps.gate.outputs.in_season == 'true' || github.event_name == 'workflow_dispatch'
+        if: steps.gate.outputs.run == 'true' || github.event_name == 'workflow_dispatch'
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
 
       - name: Install dependencies
-        if: steps.gate.outputs.in_season == 'true' || github.event_name == 'workflow_dispatch'
+        if: steps.gate.outputs.run == 'true' || github.event_name == 'workflow_dispatch'
         run: pip install -r scripts/requirements.txt
 
+      # ── Football (ESPN) ──────────────────────────────────────────────────────
       - name: Rebuild Elo / standings / playoff odds (ESPN)
-        if: steps.gate.outputs.in_season == 'true' || github.event_name == 'workflow_dispatch'
+        if: steps.gate.outputs.football == 'true' || github.event_name == 'workflow_dispatch'
         run: python scripts/build_data.py
 
       - name: Rebuild games / matchups (ESPN)
-        if: steps.gate.outputs.in_season == 'true' || github.event_name == 'workflow_dispatch'
+        if: steps.gate.outputs.football == 'true' || github.event_name == 'workflow_dispatch'
         run: python scripts/build_games.py
 
       # Light CFBD build — the live playoff bracket. ~3 calls/season, runs every
       # time so the bracket stays current through the postseason.
       - name: Rebuild actual playoff bracket (CFBD, light)
-        if: steps.gate.outputs.in_season == 'true' || github.event_name == 'workflow_dispatch'
+        if: steps.gate.outputs.football == 'true' || github.event_name == 'workflow_dispatch'
         env:
           CFBD_API_KEY: ${{ secrets.CFBD_API_KEY }}
         run: python scripts/build_playoffs.py || echo "build_playoffs failed — keeping existing playoffs.json"
@@ -95,7 +99,7 @@ jobs:
       # Team search index (one /teams/fbs call) so the search box never depends
       # on the live API at request time. Keeps the existing file if CFBD is down.
       - name: Rebuild team search index (CFBD, light)
-        if: steps.gate.outputs.in_season == 'true' || github.event_name == 'workflow_dispatch'
+        if: steps.gate.outputs.football == 'true' || github.event_name == 'workflow_dispatch'
         env:
           CFBD_API_KEY: ${{ secrets.CFBD_API_KEY }}
         run: python scripts/build_search.py || echo "build_search failed — keeping existing search.json"
@@ -110,8 +114,13 @@ jobs:
           python scripts/build_wins.py || echo "build_wins failed — keeping existing wins.json"
           python scripts/build_alice.py || echo "build_alice failed — keeping existing models.json"
 
+      # ── Men's basketball (ESPN, no key) ──────────────────────────────────────
+      - name: Rebuild NCAAM Elo / standings / games / rankings (ESPN)
+        if: steps.gate.outputs.basketball == 'true' || github.event_name == 'workflow_dispatch'
+        run: python scripts/build_ncaam.py || echo "build_ncaam failed — keeping existing data/ncaam/*.json"
+
       - name: Commit & push if changed
-        if: steps.gate.outputs.in_season == 'true' || github.event_name == 'workflow_dispatch'
+        if: steps.gate.outputs.run == 'true' || github.event_name == 'workflow_dispatch'
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -119,6 +128,6 @@ jobs:
             echo "No data changes."
           else
             git add data
-            git commit -m "Auto-update NCAAF data ($(TZ=America/New_York date '+%Y-%m-%d %H:%M ET'))"
+            git commit -m "Auto-update data ($(TZ=America/New_York date '+%Y-%m-%d %H:%M ET'))"
             git push
           fi

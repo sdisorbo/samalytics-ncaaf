@@ -1,0 +1,290 @@
+#!/usr/bin/env python3
+"""
+build_ncaam.py — Men's college basketball (NCAAM) data for the Samalytics site's
+basketball section. Same engine idea as build_data.py (football): Elo from ESPN
+results, plus standings, a rating trend, recent/upcoming games, and the Top 25.
+
+Everything comes from ESPN's public men's-college-basketball API (no key). The
+2026-27 season is ESPN season 2027.
+
+Outputs (data/ncaam/)
+    elo.json    teams (elo, record, conf, AP rank) + per-team rating trend
+    teams.json  abbr -> name / color / logo / conf
+    meta.json   season manifest
+    games.json  recent results + upcoming, with Elo win probabilities
+    rankings.json  AP (or Coaches) Top 25
+
+Usage
+    python scripts/build_ncaam.py
+"""
+import json
+import math
+import time
+import datetime
+import urllib.request
+import urllib.error
+from collections import defaultdict
+from pathlib import Path
+
+# ── model constants ─────────────────────────────────────────────────────────
+SEASON    = 2027           # the 2026-27 season
+START     = datetime.date(2026, 11, 1)
+BASE      = 1500.0
+K         = 28.0           # basketball: many games, moderate update speed
+HFA       = 100.0          # home advantage (~3.5 pts)
+NON_D1    = 1300.0         # fixed rating for non-Division-I opponents (not tracked)
+AHEAD     = 8              # days of upcoming games to include
+
+OUT   = Path(__file__).resolve().parent.parent / "data" / "ncaam"
+CACHE = Path(__file__).resolve().parent / ".cache" / "ncaam"
+
+SITE = "https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball"
+CORE = "https://sports.core.api.espn.com/v2/sports/basketball/leagues/mens-college-basketball"
+
+
+# ── cached fetcher ───────────────────────────────────────────────────────────
+def fetch(url: str, cache_key: str, ttl_days: float = 30.0):
+    CACHE.mkdir(parents=True, exist_ok=True)
+    fp = CACHE / (cache_key + ".json")
+    if fp.exists() and (time.time() - fp.stat().st_mtime) < ttl_days * 86400:
+        try:
+            return json.loads(fp.read_text())
+        except Exception:
+            pass
+    for attempt in range(4):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "curl/8.1"})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                data = json.loads(r.read().decode())
+            fp.write_text(json.dumps(data))
+            return data
+        except (urllib.error.URLError, TimeoutError, ConnectionError):
+            if attempt == 3:
+                return None
+            time.sleep(1.2 * (attempt + 1))
+    return None
+
+
+# ── Elo math ─────────────────────────────────────────────────────────────────
+def win_prob(a: float, b: float, hfa: float = 0.0) -> float:
+    return 1.0 / (1.0 + 10.0 ** (-((a + hfa) - b) / 400.0))
+
+
+def update(eh, ea, sh, sa, neutral):
+    hfa = 0.0 if neutral else HFA
+    exp_h = win_prob(eh, ea, hfa)
+    if sh > sa:
+        s_h, ew, el = 1.0, eh + hfa, ea
+    else:
+        s_h, ew, el = 0.0, ea, eh + hfa
+    margin = max(abs(sh - sa), 1)
+    mult = math.log(margin + 1.0) * (2.2 / ((ew - el) * 0.001 + 2.2))
+    delta = K * mult * (s_h - exp_h)
+    return eh + delta, ea - delta
+
+
+# ── conference membership (team id -> conference name) ───────────────────────
+def load_conferences():
+    ch = fetch(f"{CORE}/seasons/{SEASON}/types/2/groups/50/children?limit=100", f"confs_{SEASON}")
+    team_conf, conf_short = {}, {}
+    if not ch:
+        return team_conf, conf_short
+    for item in ch.get("items", []):
+        gid = item["$ref"].split("/groups/")[1].split("?")[0]
+        g = fetch(item["$ref"], f"conf_{SEASON}_{gid}", ttl_days=60)
+        if not g:
+            continue
+        name = g.get("name") or g.get("shortName") or "Independent"
+        conf_short[name] = g.get("shortName") or name
+        tref = (g.get("teams") or {}).get("$ref")
+        if not tref:
+            continue
+        tl = fetch(tref + ("&" if "?" in tref else "?") + "limit=100", f"confteams_{SEASON}_{gid}", ttl_days=60)
+        for t in (tl or {}).get("items", []):
+            tid = t["$ref"].split("/teams/")[1].split("?")[0]
+            team_conf[tid] = name
+    return team_conf, conf_short
+
+
+# ── games (date-by-date scoreboard) ──────────────────────────────────────────
+def load_games(end: datetime.date):
+    """Return chronological games + a {team_id: meta} map harvested from them."""
+    games, meta = [], {}
+    d = START
+    last = end + datetime.timedelta(days=AHEAD)
+    while d <= last:
+        recent = abs((end - d).days) <= 3
+        sb = fetch(f"{SITE}/scoreboard?dates={d.strftime('%Y%m%d')}&groups=50&limit=400",
+                   f"sb_{d.strftime('%Y%m%d')}", ttl_days=0.1 if recent else 120)
+        d += datetime.timedelta(days=1)
+        for ev in (sb or {}).get("events", []):
+            comp = (ev.get("competitions") or [{}])[0]
+            cs = comp.get("competitors", [])
+            home = next((c for c in cs if c.get("homeAway") == "home"), None)
+            away = next((c for c in cs if c.get("homeAway") == "away"), None)
+            if not home or not away:
+                continue
+            completed = bool(comp.get("status", {}).get("type", {}).get("completed"))
+            neutral = bool(comp.get("neutralSite"))
+            for c in (home, away):
+                t = c["team"]
+                tid = t.get("id")
+                if tid and tid not in meta:
+                    logos = t.get("logos") or []
+                    meta[tid] = {
+                        "abbr": t.get("abbreviation") or t.get("shortDisplayName") or tid,
+                        "name": t.get("displayName") or t.get("location") or tid,
+                        "color": "#" + t["color"] if t.get("color") else "#7A7A7A",
+                        "logo": t.get("logo") or (logos[0].get("href") if logos else None),
+                    }
+            def score(c):
+                try:
+                    return int(c.get("score"))
+                except (TypeError, ValueError):
+                    return None
+            games.append({
+                "date": ev.get("date"), "completed": completed, "neutral": neutral,
+                "home": home["team"].get("id"), "away": away["team"].get("id"),
+                "hs": score(home) if completed else None, "as": score(away) if completed else None,
+            })
+    games.sort(key=lambda g: g["date"] or "")
+    return games, meta
+
+
+# ── rankings (AP, else Coaches) ──────────────────────────────────────────────
+def load_rankings(meta):
+    data = fetch(f"{SITE}/rankings", "rankings", ttl_days=0.2)
+    polls = (data or {}).get("rankings", [])
+    poll = next((p for p in polls if "ap" in (p.get("shortName", "") + p.get("name", "")).lower()), polls[0] if polls else None)
+    out = []
+    if not poll:
+        return out, {}
+    for r in poll.get("ranks", []):
+        t = r.get("team", {})
+        tid = t.get("id")
+        rec = next((s.get("displayValue") for s in (r.get("recordSummary") and [{"displayValue": r.get("recordSummary")}] or [])), None)
+        out.append({
+            "rank": r.get("current"), "abbr": (meta.get(tid) or {}).get("abbr") or t.get("abbreviation"),
+            "name": t.get("nickname") or t.get("name") or (meta.get(tid) or {}).get("name"),
+            "logo": (meta.get(tid) or {}).get("logo"),
+            "record": r.get("recordSummary") or rec, "points": r.get("points"),
+            "trend": r.get("trend"), "previous": r.get("previous"),
+        })
+    ap_by_tid = {r.get("team", {}).get("id"): r.get("current") for r in poll.get("ranks", [])}
+    return out, ap_by_tid
+
+
+# ── build ────────────────────────────────────────────────────────────────────
+def main():
+    today = datetime.date.today()
+    team_conf, conf_short = load_conferences()
+    games, meta = load_games(today)
+    rankings, ap_by_tid = load_rankings(meta)
+
+    d1 = set(team_conf)                       # authoritative Division-I set
+    rec = defaultdict(lambda: {"w": 0, "l": 0})
+    crec = defaultdict(lambda: {"w": 0, "l": 0})
+    trend = defaultdict(list)
+    seen_dates = defaultdict(set)
+    elo = {}
+
+    def get_elo(tid):
+        if tid not in elo:
+            elo[tid] = BASE if tid in d1 else NON_D1
+        return elo[tid]
+
+    def conf_of(tid):
+        return team_conf.get(tid, "Independent")
+
+    for g in games:
+        if not g["completed"] or g["hs"] is None or g["as"] is None:
+            continue
+        h, a = g["home"], g["away"]
+        if h not in meta or a not in meta:
+            continue
+        eh, ea = get_elo(h), get_elo(a)
+        nh, na = update(eh, ea, g["hs"], g["as"], g["neutral"])
+        if h in d1:
+            elo[h] = nh                        # non-D1 opponents keep a fixed rating
+        if a in d1:
+            elo[a] = na
+        hw = g["hs"] > g["as"]
+        if h in d1:
+            rec[h]["w" if hw else "l"] += 1
+        if a in d1:
+            rec[a]["l" if hw else "w"] += 1
+        if h in d1 and a in d1 and conf_of(h) == conf_of(a):
+            crec[h]["w" if hw else "l"] += 1
+            crec[a]["l" if hw else "w"] += 1
+        day = (g["date"] or "")[:10]
+        for tid in (h, a):
+            if tid in d1 and day and day not in seen_dates[tid]:
+                seen_dates[tid].add(day)
+                trend[tid].append({"date": day, "rating": round(elo[tid], 1)})
+
+    # assemble team rows (D1 teams that have played)
+    teams = []
+    for tid, m in meta.items():
+        if tid not in d1 or rec[tid]["w"] + rec[tid]["l"] == 0:
+            continue
+        conf = conf_of(tid)
+        g = rec[tid]["w"] + rec[tid]["l"]
+        teams.append({
+            "abbr": m["abbr"], "name": m["name"], "logo": m["logo"], "color": m["color"],
+            "conf": conf, "conf_short": conf_short.get(conf, conf),
+            "elo": round(elo[tid], 1),
+            "record": rec[tid], "conf_record": crec[tid],
+            "win_pct": round(rec[tid]["w"] / g, 4) if g else 0.0,
+            "ap_rank": ap_by_tid.get(tid),
+        })
+    teams.sort(key=lambda t: -t["elo"])
+
+    # map each abbr to its primary team id, then attach that team's rating trend
+    trend_by_abbr = {}
+    id_by_abbr = {}
+    for tid, m in meta.items():
+        id_by_abbr.setdefault(m["abbr"], tid)
+    for t in teams:
+        tid = id_by_abbr.get(t["abbr"])
+        if tid and trend.get(tid):
+            trend_by_abbr[t["abbr"]] = trend[tid]
+
+    teams_meta = {t["abbr"]: {"name": t["name"], "color": t["color"], "logo": t["logo"], "conf": t["conf"]} for t in teams}
+
+    # games out: recent results + upcoming only (keep the file lean), with win prob
+    window_start = (today - datetime.timedelta(days=10)).isoformat()
+    gout = []
+    for g in games:
+        if g["home"] not in meta or g["away"] not in meta:
+            continue
+        if (g["date"] or "")[:10] < window_start:
+            continue
+        hm, am = meta[g["home"]], meta[g["away"]]
+        wp = win_prob(get_elo(g["home"]), get_elo(g["away"]), 0.0 if g["neutral"] else HFA)
+        gout.append({
+            "date": g["date"], "completed": g["completed"], "neutral": g["neutral"],
+            "home": hm["abbr"], "away": am["abbr"], "homeLogo": hm["logo"], "awayLogo": am["logo"],
+            "hs": g["hs"], "as": g["as"], "homeWinP": round(wp, 3),
+        })
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    season_label = "2026-27"
+    (OUT / "elo.json").write_text(json.dumps({
+        "season": season_label, "updated": today.isoformat(),
+        "teams": teams, "trend": trend_by_abbr,
+    }, separators=(",", ":")))
+    (OUT / "teams.json").write_text(json.dumps(teams_meta, separators=(",", ":")))
+    (OUT / "meta.json").write_text(json.dumps({
+        "season": season_label, "updated": today.isoformat(), "n_teams": len(teams),
+        "n_games": sum(1 for g in games if g["completed"]),
+    }, separators=(",", ":")))
+    (OUT / "games.json").write_text(json.dumps({"season": season_label, "games": gout}, separators=(",", ":")))
+    (OUT / "rankings.json").write_text(json.dumps({"season": season_label, "poll": "AP Top 25", "ranks": rankings}, separators=(",", ":")))
+
+    top = teams[0] if teams else {}
+    print(f"NCAAM {season_label}: {len(teams)} teams, {sum(1 for g in games if g['completed'])} games, "
+          f"top Elo {top.get('abbr')} {top.get('elo')}, {len(rankings)} ranked")
+
+
+if __name__ == "__main__":
+    main()

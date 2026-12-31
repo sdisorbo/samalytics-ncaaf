@@ -5,15 +5,7 @@ import { usePathname } from "next/navigation";
 import clsx from "clsx";
 import SiteSwitcher from "./SiteSwitcher";
 import GlobalSearch from "./GlobalSearch";
-
-const LINKS = [
-  { href: "/", label: "Standings" },
-  { href: "/games", label: "Games" },
-  { href: "/bracket", label: "Bracket" },
-  { href: "/wins", label: "Win Totals" },
-  { href: "/models", label: "Models" },
-  { href: "/elo", label: "Elo Ratings" },
-];
+import { sportFromPath, SPORT_LABEL, SPORT_HOME, NAV_LINKS } from "../lib/sport";
 
 function ThemeToggle() {
   const [dark, setDark] = useState(false);
@@ -45,21 +37,24 @@ function ThemeToggle() {
 
 export default function Nav() {
   const pathname = usePathname();
+  const sport = sportFromPath(pathname);
+  const LINKS = NAV_LINKS[sport];
+  const home = SPORT_HOME[sport];
   const [menuOpen, setMenuOpen] = useState(false);
   useEffect(() => { setMenuOpen(false); }, [pathname]);
-  const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(href + "/"));
+  const isActive = (href: string) => (href === home ? pathname === home : pathname === href || pathname.startsWith(href + "/"));
 
   return (
     <header className="sticky top-0 z-50" style={{ backgroundColor: "var(--color-surface)", borderBottom: "2px solid var(--color-text)" }}>
       <div className="max-w-screen-xl mx-auto px-4">
         <div className="flex items-center gap-2 h-14">
-          <Link href="/" className="shrink-0 flex items-center gap-2 text-xl sm:text-[28px] font-black leading-none" style={{ letterSpacing: "-1.1px" }}>
+          <Link href={home} className="shrink-0 flex items-center gap-2 text-xl sm:text-[28px] font-black leading-none" style={{ letterSpacing: "-1.1px" }}>
             <img src="/logo-mark.svg" alt="" width={28} height={28} className="w-6 h-6 sm:w-7 sm:h-7" />
-            <span>Samalytics<span className="font-normal" style={{ color: "var(--color-muted)" }}> | </span><span className="font-bold" style={{ color: "var(--color-accent)" }}>NCAAF</span></span>
+            <span>Samalytics<span className="font-normal" style={{ color: "var(--color-muted)" }}> | </span><span className="font-bold" style={{ color: "var(--color-accent)" }}>{SPORT_LABEL[sport]}</span></span>
           </Link>
           <div className="-ml-1.5"><SiteSwitcher /></div>
           <div className="flex items-center gap-1 ml-auto">
-            <GlobalSearch />
+            {sport === "ncaaf" && <GlobalSearch />}
             <ThemeToggle />
             <button className="sm:hidden w-9 h-9 flex flex-col items-center justify-center gap-1.5"
               onClick={() => setMenuOpen((v) => !v)} aria-label={menuOpen ? "Close menu" : "Open menu"}>

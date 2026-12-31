@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Nav from "./components/Nav";
 import Ticker from "./components/Ticker";
+import SportFooter from "./components/SportFooter";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -22,9 +23,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Nav />
         <Ticker />
         <main className="max-w-screen-xl mx-auto px-3 sm:px-4 py-4 sm:py-6 overflow-x-hidden">{children}</main>
-        <footer className="max-w-screen-xl mx-auto px-4 py-6 caps" style={{ borderTop: "2px solid var(--color-border)" }}>
-          Samalytics NCAAF Engine · team Elo from FBS game results, committee-style CFP odds. Data & logos © ESPN / CollegeFootballData.
-        </footer>
+        <SportFooter />
       </body>
     </html>
   );

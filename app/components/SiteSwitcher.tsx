@@ -1,13 +1,16 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
+import { usePathname } from "next/navigation";
 import clsx from "clsx";
+import { sportFromPath } from "../lib/sport";
 
-const CURRENT = "NCAAF";
-
+// NCAAF and NCAAM live in this same project (internal links); the others are
+// separate Samalytics deployments.
 const SITES = [
   { code: "MLB", href: "https://samalytics-mlb.vercel.app" },
   { code: "NFL", href: "https://samalytics-nfl.vercel.app" },
-  { code: "NCAAF", href: "https://samalytics-ncaaf.vercel.app" },
+  { code: "NCAAF", href: "/" },
+  { code: "NCAAM", href: "/ncaam" },
   { code: "NHL", href: "https://samalytics-nhl.vercel.app" },
 ];
 
@@ -15,6 +18,8 @@ const SITES = [
 export default function SiteSwitcher() {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const pathname = usePathname();
+  const CURRENT = sportFromPath(pathname) === "ncaam" ? "NCAAM" : "NCAAF";
 
   useEffect(() => {
     if (!open) return;
@@ -44,7 +49,7 @@ export default function SiteSwitcher() {
           style={{ backgroundColor: "var(--color-surface)", borderColor: "var(--color-text)" }}>
           {SITES.map(({ code, href }) => (
             <li key={code} className="border-b last:border-b-0" style={{ borderColor: "var(--color-border)" }}>
-              <a href={code === CURRENT ? "/" : href} onClick={() => setOpen(false)}
+              <a href={href} onClick={() => setOpen(false)}
                 aria-current={code === CURRENT ? "page" : undefined}
                 className={clsx("caps block px-3 py-2.5 hover:!text-[color:var(--color-text)]",
                   code === CURRENT && "!text-[color:var(--color-text)] font-bold")}>
