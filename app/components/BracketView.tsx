@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { SEASONS, SEASON_LABEL, DEFAULT_SEASON, type Season } from "../lib/data";
 import { getField, buildGames, simulate, applyPick, clearPick, type SlotView, type GameView } from "../lib/bracket";
-import { hasActual } from "../lib/playoffs";
+import { hasActual, PLAYOFFS } from "../lib/playoffs";
 import ActualBracket from "./ActualBracket";
 
 const ROUND_TITLE: Record<string, string> = { R1: "First Round", QF: "Quarterfinals", SF: "Semifinals", F: "National Championship" };
@@ -22,6 +22,7 @@ export default function BracketView() {
   const actualAvail = hasActual(season);
   useEffect(() => { setForced({}); setView(hasActual(season) ? "actual" : "projected"); }, [season]);
   const showActual = actualAvail && view === "actual";
+  const inProgress = actualAvail && !PLAYOFFS[season]?.champion;
 
   const { field, format } = useMemo(() => getField(season), [season]);
   const games = useMemo(() => buildGames(field, format), [field, format]);
@@ -77,7 +78,7 @@ export default function BracketView() {
           <button className="pill on" onClick={() => setForced({})}>Reset picks</button>
         )}
         <span className="text-2xs text-s-muted ml-auto hidden md:block">
-          {showActual ? "Final bracket. Winners in color, scores at right."
+          {showActual ? (inProgress ? "Live bracket. Completed games in color; upcoming games faded." : "Final bracket. Winners in color, scores at right.")
             : "Faded = less likely to advance. Click any team to send it through, and the rest update."}
         </span>
       </div>

@@ -152,6 +152,69 @@ def build_season(year):
     return _finalize("cfp12", 12, rounds_raw, meta, seed)
 
 
+def build_season_espn(year):
+    """Fallback bracket from ESPN's postseason scoreboard (no API quota). Gives the
+    round, teams, logos, scores, winners and the CFP seed (curatedRank) directly,
+    and renders in-progress brackets (unplayed games show blank)."""
+    import build_data as bd
+    events = []
+    for wk in range(1, 6):
+        try:
+            d = bd.fetch(f"{bd.ESPN}/site/v2/sports/football/college-football/scoreboard"
+                         f"?groups=80&dates={year}&seasontype=3&week={wk}&limit=200",
+                         f"cfp_espn_{year}_w{wk}", ttl_days=0.25)
+        except Exception:
+            continue
+        events += d.get("events", [])
+
+    def note(e):
+        n = e["competitions"][0].get("notes") or []
+        return (n[0].get("headline") if n else e.get("name") or "").lower()
+
+    def rd(t):
+        if "college football playoff" not in t:
+            return None
+        return ("R1" if "first round" in t else "QF" if "quarterfinal" in t
+                else "SF" if "semifinal" in t else "F" if "national champ" in t else None)
+
+    def slot(c, played):
+        t = c["team"]
+        sc = c.get("score")
+        return {"abbr": t.get("abbreviation") or t.get("shortDisplayName") or "TBD",
+                "team": t.get("location") or t.get("shortDisplayName") or t.get("displayName") or "TBD",
+                "logo": t.get("logo"),
+                "seed": (c.get("curatedRank") or {}).get("current"),
+                "score": (int(sc) if played and sc not in (None, "") else None)}
+
+    rounds = {"R1": [], "QF": [], "SF": [], "F": []}
+    for e in events:
+        r = rd(note(e))
+        if not r:
+            continue
+        comp = e["competitions"][0]
+        cs = comp.get("competitors", [])
+        home = next((c for c in cs if c.get("homeAway") == "home"), None)
+        away = next((c for c in cs if c.get("homeAway") == "away"), None)
+        if not home or not away:
+            continue
+        if (home["team"].get("abbreviation") in (None, "TBD")) and (away["team"].get("abbreviation") in (None, "TBD")):
+            continue  # SF/F not set yet
+        played = bool(comp.get("status", {}).get("type", {}).get("completed"))
+        winner = ("top" if home.get("winner") else "bottom" if away.get("winner") else None) if played else None
+        rounds[r].append({"top": slot(home, played), "bottom": slot(away, played), "winner": winner})
+
+    rounds = {k: v for k, v in rounds.items() if v}
+    if not rounds:
+        return None
+    for v in rounds.values():
+        v.sort(key=lambda g: min(g["top"]["seed"] or 99, g["bottom"]["seed"] or 99))
+    champ = None
+    if rounds.get("F") and rounds["F"][0]["winner"]:
+        f = rounds["F"][0]; champ = f[f["winner"]]
+    fmt = "cfp12" if ("R1" in rounds or "QF" in rounds) else "cfp4"
+    return {"format": fmt, "field_size": 12 if fmt == "cfp12" else 4, "rounds": rounds, "champion": champ}
+
+
 def main():
     import time
     # start from the committed file so a transient CFBD failure for one season
@@ -163,11 +226,16 @@ def main():
         except Exception:
             out = {}
     for y in range(FIRST, time.gmtime().tm_year + 1):
-        s = build_season(y)
+        s = build_season(y)                 # CFBD (richest; cached historicals)
+        src = "cfbd"
+        if not s:
+            s = build_season_espn(y)        # ESPN fallback (quota-free, in-progress)
+            src = "espn"
         if s:
             out[str(y)] = s
             n = sum(len(v) for v in s["rounds"].values())
-            print(f"  {y} [{s['format']}]: {n} games, champion {s['champion']['abbr'] if s['champion'] else '—'}")
+            ch = s["champion"]["abbr"] if s["champion"] else "in progress"
+            print(f"  {y} [{s['format']}/{src}]: {n} games, champion {ch}")
         elif str(y) in out:
             print(f"  {y}: build failed — keeping existing bracket")
     OUT.mkdir(exist_ok=True)
