@@ -36,20 +36,59 @@ function OddsPill({ label, x }: { label: string; x?: number }) {
   );
 }
 
-function Sparkline({ trend, color }: { trend: TrendPoint[]; color: string }) {
-  if (trend.length < 2) return null;
-  const w = 260, h = 70, pad = 4;
-  const xs = trend.map((p) => p.rating);
-  const lo = Math.min(...xs), hi = Math.max(...xs), span = hi - lo || 1;
-  const pts = trend.map((p, i) => {
-    const x = pad + (i / (trend.length - 1)) * (w - 2 * pad);
-    const y = pad + (1 - (p.rating - lo) / span) * (h - 2 * pad);
-    return `${x.toFixed(1)},${y.toFixed(1)}`;
-  });
+function EloTrend({ trend, color }: { trend: TrendPoint[]; color: string }) {
+  if (trend.length < 2) return <p className="text-s-muted text-sm py-6 text-center">Not enough games yet.</p>;
+  const W = 560, Hh = 210, L = 44, Rp = 14, T = 16, B = 30;
+  const pw = W - L - Rp, ph = Hh - T - B;
+  const rs = trend.map((p) => p.rating);
+  let lo = Math.min(...rs), hi = Math.max(...rs);
+  const padR = Math.max(28, (hi - lo) * 0.18);
+  lo -= padR; hi += padR;
+  // pull the 1500 D-I-average line in only when it's near the team's band
+  if (1500 < lo && 1500 > lo - (hi - lo) * 0.35) lo = 1500 - padR * 0.4;
+  if (1500 > hi && 1500 < hi + (hi - lo) * 0.35) hi = 1500 + padR * 0.4;
+  const span = hi - lo || 1;
+  const X = (i: number) => L + (i / (trend.length - 1)) * pw;
+  const Y = (r: number) => T + (1 - (r - lo) / span) * ph;
+
+  // ~4 rating gridlines on round numbers
+  const step = span > 500 ? 150 : span > 250 ? 100 : 50;
+  const ticks: number[] = [];
+  for (let t = Math.ceil(lo / step) * step; t <= hi; t += step) ticks.push(t);
+
+  const linePts = trend.map((p, i) => `${X(i).toFixed(1)},${Y(p.rating).toFixed(1)}`);
+  const area = `M ${X(0).toFixed(1)},${(T + ph).toFixed(1)} L ${linePts.join(" L ")} L ${X(trend.length - 1).toFixed(1)},${(T + ph).toFixed(1)} Z`;
+  const last = trend[trend.length - 1];
+  const fmt = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: ET });
+  const uid = color.replace(/[^a-z0-9]/gi, "");
+
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="w-full" style={{ maxHeight: 80 }}>
-      <polyline points={pts.join(" ")} fill="none" stroke={color} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
-      <circle cx={pts[pts.length - 1].split(",")[0]} cy={pts[pts.length - 1].split(",")[1]} r="3.5" fill="#fff" stroke={color} strokeWidth="2" />
+    <svg viewBox={`0 0 ${W} ${Hh}`} className="w-full" style={{ maxHeight: 240 }} role="img" aria-label="Elo rating over the season">
+      <defs>
+        <linearGradient id={`eg${uid}`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={color} stopOpacity="0.34" />
+          <stop offset="100%" stopColor={color} stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      {ticks.map((t) => (
+        <g key={t}>
+          <line x1={L} y1={Y(t)} x2={W - Rp} y2={Y(t)} stroke="var(--color-border)" strokeWidth="1" opacity="0.5" />
+          <text x={L - 8} y={Y(t) + 3.5} textAnchor="end" fontSize="10" fill="var(--color-muted)">{t}</text>
+        </g>
+      ))}
+      {/* 1500 baseline */}
+      {1500 > lo && 1500 < hi && (
+        <g>
+          <line x1={L} y1={Y(1500)} x2={W - Rp} y2={Y(1500)} stroke="var(--color-muted)" strokeWidth="1.2" strokeDasharray="4 4" opacity="0.8" />
+          <text x={W - Rp} y={Y(1500) - 5} textAnchor="end" fontSize="9.5" fill="var(--color-muted)">1500 · D-I avg</text>
+        </g>
+      )}
+      <path d={area} fill={`url(#eg${uid})`} />
+      <polyline points={linePts.join(" ")} fill="none" stroke={color} strokeWidth="2.6" strokeLinejoin="round" strokeLinecap="round" />
+      <circle cx={X(trend.length - 1)} cy={Y(last.rating)} r="4" fill="#fff" stroke={color} strokeWidth="2.5" />
+      {/* date axis: first + last */}
+      <text x={L} y={Hh - 9} textAnchor="start" fontSize="10" fill="var(--color-muted)">{fmt(trend[0].date)}</text>
+      <text x={W - Rp} y={Hh - 9} textAnchor="end" fontSize="10" fill="var(--color-muted)">{fmt(last.date)}</text>
     </svg>
   );
 }
@@ -110,10 +149,12 @@ export default function NcaamTeamView({ data }: { data: TeamPageData }) {
 
       {/* shot chart + trend */}
       <div className="grid lg:grid-cols-2 gap-4 mb-4">
-        <NcaamShotChart profile={shots} updated={updated} />
-        <div className="stat-card">
+        <NcaamShotChart profile={shots} />
+        <div className="stat-card flex flex-col">
           <div className="section-heading">Elo trend</div>
-          <Sparkline trend={trend} color={team.color} />
+          <div className="flex-1 flex items-center">
+            <EloTrend trend={trend} color={team.color} />
+          </div>
           <p className="text-2xs text-s-muted mt-2">
             Rating across the season (carried in from a 3-year preseason). Now {team.elo.toFixed(0)}, #{eloRank} in D-I.
           </p>

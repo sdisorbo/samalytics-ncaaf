@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """
-build_ncaam_shots.py — season shot-zone profiles for every D-I men's team, for
-the team pages' shot charts. ESPN's game play-by-play tags each shot with court
-coordinates (basket at ~(25,0), 1 unit ≈ 1 foot) already normalized to one
-half-court, so we bin every field-goal attempt into zones and tally make/attempt
-per team across the season.
+build_ncaam_shots.py — season shot-location grids for every D-I men's team, for
+the team pages' shot heatmaps. ESPN's game play-by-play tags each field-goal
+attempt with court coordinates (basket at ~(25,0), 1 unit ≈ 1 foot) already
+normalized to one half-court, so we bin every attempt onto a 1-ft grid and tally
+make/attempt per cell across the season. The front end renders that grid as a
+smooth density heatmap.
 
 Heavy (one fetch per completed game, ~3k games) but game summaries are immutable
 once final, so the cache makes reruns cheap. Wire it in weekly.
 
-Output: data/ncaam/shots.json  {abbr: {zones: {zone: [made, att]}, made, att}}
+Output: data/ncaam/shots.json  {abbr: {grid: {"x,y": [made, att]}, made, att}}
 
 Usage: python scripts/build_ncaam_shots.py
 """
@@ -29,7 +30,9 @@ OUT = Path(__file__).resolve().parent.parent / "data" / "ncaam"
 CACHE = Path(__file__).resolve().parent / ".cache" / "ncaam"
 SITE = "https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball"
 
-ZONES = ["rim", "paint", "mid", "c3L", "c3R", "w3L", "w3R", "t3"]
+# keep the grid to the sensible half-court box (drops a few stray coordinates)
+X_MIN, X_MAX = 0, 50
+Y_MIN, Y_MAX = -3, 33
 
 
 def fetch(url, key, ttl_days=120.0):
@@ -54,23 +57,18 @@ def fetch(url, key, ttl_days=120.0):
     return None
 
 
-def zone_of(x, y, is_three):
-    dx, dy = x - 25, y
-    dist = (dx * dx + dy * dy) ** 0.5
-    if is_three or dist >= 22:
-        if dy <= 10 and abs(dx) >= 17:
-            return "c3L" if dx < 0 else "c3R"
-        if abs(dx) < 8:
-            return "t3"
-        return "w3L" if dx < 0 else "w3R"
-    if dist <= 4:
-        return "rim"
-    if dist <= 9:
-        return "paint"
-    return "mid"
+def d1_abbrs():
+    """Restrict output to the D-I teams the site actually shows."""
+    try:
+        elo = json.loads((OUT / "elo.json").read_text())
+        return {t["abbr"] for t in elo.get("teams", [])}
+    except Exception:
+        return None
 
 
 def main():
+    keep = d1_abbrs()
+
     # collect completed event ids + team id→abbr from the season's scoreboards
     events, abbr = {}, {}
     d = START
@@ -89,7 +87,8 @@ def main():
                 if t.get("id"):
                     abbr[t["id"]] = t.get("abbreviation") or t.get("shortDisplayName") or t["id"]
 
-    zones = defaultdict(lambda: {z: [0, 0] for z in ZONES})
+    # grid[abbr]["x,y"] = [made, att]
+    grid = defaultdict(lambda: defaultdict(lambda: [0, 0]))
     done = 0
     for i, eid in enumerate(events):
         s = fetch(f"{SITE}/summary?event={eid}", f"sum_{eid}", ttl_days=120)
@@ -100,16 +99,19 @@ def main():
             if not p.get("shootingPlay"):
                 continue
             c = p.get("coordinate")
-            if not c or c.get("x") is None:
+            if not c or c.get("x") is None or c.get("y") is None:
                 continue
             txt = (p.get("text") or "").lower()
             if "free throw" in txt:
                 continue
             tid = (p.get("team") or {}).get("id")
-            if tid not in abbr:
+            ab = abbr.get(tid)
+            if not ab or (keep is not None and ab not in keep):
                 continue
-            z = zone_of(c["x"], c["y"], "three" in txt)
-            cell = zones[abbr[tid]][z]
+            x, y = int(round(c["x"])), int(round(c["y"]))
+            if not (X_MIN <= x <= X_MAX and Y_MIN <= y <= Y_MAX):
+                continue
+            cell = grid[ab][f"{x},{y}"]
             cell[1] += 1
             if p.get("scoringPlay"):
                 cell[0] += 1
@@ -117,11 +119,11 @@ def main():
             print(f"  …{i + 1}/{len(events)} games")
 
     out = {}
-    for ab, zs in zones.items():
-        made = sum(v[0] for v in zs.values())
-        att = sum(v[1] for v in zs.values())
+    for ab, cells in grid.items():
+        made = sum(v[0] for v in cells.values())
+        att = sum(v[1] for v in cells.values())
         if att:
-            out[ab] = {"zones": zs, "made": made, "att": att}
+            out[ab] = {"grid": dict(cells), "made": made, "att": att}
 
     if not out:
         print("no shot data gathered — keeping existing shots.json")

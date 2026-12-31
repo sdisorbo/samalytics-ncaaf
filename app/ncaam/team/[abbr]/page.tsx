@@ -1,7 +1,17 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import NcaamTeamView, { type TeamPageData } from "../../../components/ncaam/NcaamTeamView";
-import { ELO, ELO_RANK, GAMELOGS, STATS, SHOTS, UPDATED, TEAM_BY_ABBR } from "../../../lib/ncaam";
+import { ELO, ELO_RANK, UPDATED, TEAM_BY_ABBR,
+  type GameLogRow, type TeamStats, type ShotProfile } from "../../../lib/ncaam";
+// heavy, server-only JSON — imported here (not in the shared lib) so it never
+// reaches a client bundle; each page ships only its own team's slice via props.
+import gamelogsJson from "../../../../data/ncaam/gamelogs.json";
+import statsJson from "../../../../data/ncaam/stats.json";
+import shotsJson from "../../../../data/ncaam/shots.json";
+
+const GAMELOGS = gamelogsJson as unknown as Record<string, GameLogRow[]>;
+const STATS = statsJson as unknown as Record<string, TeamStats>;
+const SHOTS = shotsJson as unknown as Record<string, ShotProfile>;
 
 export function generateStaticParams() {
   return ELO.teams.map((t) => ({ abbr: t.abbr }));

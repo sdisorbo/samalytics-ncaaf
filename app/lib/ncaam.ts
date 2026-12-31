@@ -2,9 +2,6 @@
 // ESPN. Loaded directly from the committed JSON, like the football lib/data.ts.
 import eloJson from "../../data/ncaam/elo.json";
 import gamesJson from "../../data/ncaam/games.json";
-import gamelogsJson from "../../data/ncaam/gamelogs.json";
-import statsJson from "../../data/ncaam/stats.json";
-import shotsJson from "../../data/ncaam/shots.json";
 
 export type Rec = { w: number; l: number };
 export type Odds = { make?: number; r32?: number; s16?: number; e8?: number; f4?: number; champ?: number };
@@ -31,14 +28,12 @@ export type TeamStats = {
   fgPct?: number; fg?: string; tpPct?: number; tpm?: number; tpa?: number; ftPct?: number; ft?: string;
   apg?: number; rpg?: number; orpg?: number; spg?: number; bpg?: number; topg?: number; poss?: number; ppp?: number;
 };
-export type ShotZone = [number, number]; // [made, attempted]
-export type ShotProfile = { zones: Record<string, ShotZone>; made: number; att: number };
+// one half-court shot grid: cell key "x,y" (1-ft bins, basket ≈ 25,0) → [made, attempted]
+export type ShotCell = [number, number];
+export type ShotProfile = { grid: Record<string, ShotCell>; made: number; att: number };
 
 export const ELO = eloJson as unknown as NcaamElo;
 export const GAMES = (gamesJson as unknown as { season: string; games: NcaamGame[] }).games;
-export const GAMELOGS = gamelogsJson as unknown as Record<string, GameLogRow[]>;
-export const STATS = statsJson as unknown as Record<string, TeamStats>;
-export const SHOTS = shotsJson as unknown as Record<string, ShotProfile>;
 export const SEASON_LABEL = ELO.season;
 export const UPDATED = ELO.updated;
 export const TEAM_BY_ABBR: Record<string, NcaamTeam> = Object.fromEntries(ELO.teams.map((t) => [t.abbr, t]));
