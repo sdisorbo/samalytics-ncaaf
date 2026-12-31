@@ -1,7 +1,11 @@
 "use client";
-import { Fragment, useMemo, useState } from "react";
-import { ELO, SEASONS, SEASON_LABEL, DEFAULT_SEASON, type Season, type EloTeam, type OddsKey } from "../lib/data";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { ELO, SEASONS, SEASON_LABEL, DEFAULT_SEASON, type Season, type EloTeam, type Odds, type OddsKey } from "../lib/data";
 import { logoUrl, eloTextColor, oddsHeat, confShort, CONF_ORDER } from "../lib/teams";
+import { liveStandings } from "../lib/bracket";
+import { hasActual, PLAYOFFS } from "../lib/playoffs";
+
+type Basis = "live" | "season";
 
 type Mode = "all" | "conf" | "playoff";
 type SortKey = "win_pct" | "elo" | "cmt" | OddsKey;
@@ -25,6 +29,17 @@ export default function StandingsView() {
   const [conf, setConf] = useState("all");
   const data = ELO[season];
   const steps = data.steps;
+
+  const actualAvail = hasActual(season);
+  const inProgress = actualAvail && !PLAYOFFS[season]?.champion;
+  const [basis, setBasis] = useState<Basis>(inProgress ? "live" : "season");
+  useEffect(() => { setBasis(hasActual(season) && !PLAYOFFS[season]?.champion ? "live" : "season"); }, [season]);
+
+  // Live odds: recomputed from the current bracket (eliminations honored). Falls
+  // back to the stored end-of-season projection when unavailable or not chosen.
+  const live = useMemo(() => (basis === "live" && actualAvail ? liveStandings(season) : null), [basis, actualAvail, season]);
+  const oddsOf = (t: EloTeam): Odds => (live ? live.odds[t.abbr] ?? {} : t.odds);
+  const madeOf = (t: EloTeam): boolean => (live ? live.fieldAbbrs.has(t.abbr) : t.made);
 
   // conferences present this season, in canonical order (for the filter dropdown)
   const confs = useMemo(() => {
@@ -63,25 +78,32 @@ export default function StandingsView() {
     }
 
     if (mode === "playoff") {
-      const field = teams.filter((t) => t.made).sort((a, b) => (a.seed ?? 99) - (b.seed ?? 99));
-      if (data.format === "cfp12") {
-        return [{
-          title: `${data.field_size}-Team College Football Playoff`,
-          rows: field.map((t) => ({ t, rank: `${t.seed}${t.bye ? " •" : ""}` })),
-          cutAfter: 4, cutLabel: "First Round",
-        }];
+      // Live: the actual field and seeds; End of season: the projected field.
+      let rows: Row[];
+      if (live) {
+        const allow = new Set(teams.map((t) => t.abbr));
+        const byAbbr = new Map(data.teams.map((t) => [t.abbr, t]));
+        rows = live.field.slice().sort((a, b) => a.seed - b.seed)
+          .filter((f) => allow.has(f.abbr) && byAbbr.has(f.abbr))
+          .map((f) => ({ t: byAbbr.get(f.abbr)!, rank: `${f.seed}${f.bye ? " •" : ""}` }));
+      } else {
+        rows = teams.filter((t) => t.made).sort((a, b) => (a.seed ?? 99) - (b.seed ?? 99))
+          .map((t) => ({ t, rank: `${t.seed}${t.bye ? " •" : ""}` }));
       }
-      return [{ title: `${data.field_size}-Team Playoff: Semifinals`, rows: field.map((t) => ({ t, rank: String(t.seed) })) }];
+      if (data.format === "cfp12") {
+        return [{ title: `${data.field_size}-Team College Football Playoff`, rows, cutAfter: 4, cutLabel: "First Round" }];
+      }
+      return [{ title: `${data.field_size}-Team Playoff: Semifinals`, rows: rows.map((r) => ({ ...r, rank: r.rank.replace(" •", "") })) }];
     }
 
     // all / league
     const get = (t: EloTeam): number =>
       sortKey === "win_pct" || sortKey === "elo" || sortKey === "cmt"
         ? (t[sortKey] as number)
-        : (t.odds[sortKey] ?? -1);
+        : (oddsOf(t)[sortKey] ?? -1);
     const rows = teams.sort((a, b) => get(b) - get(a) || byElo(a, b));
     return [{ title: null, rows: rows.map((t, i) => ({ t, rank: String(i + 1) })) }];
-  }, [data, mode, sortKey, q, conf]);
+  }, [data, mode, sortKey, q, conf, live]);
 
   const sortable = mode === "all";
   const th = (k: SortKey, label: string, extra = "") => (
@@ -105,13 +127,23 @@ export default function StandingsView() {
             </button>
           ))}
         </div>
+        {actualAvail && (
+          <div className="segment" title="Live recomputes odds from the current bracket; End of season is the pre-playoff projection">
+            <button className={basis === "live" ? "on" : ""} onClick={() => setBasis("live")}>Live</button>
+            <button className={basis === "season" ? "on" : ""} onClick={() => setBasis("season")}>End of season</button>
+          </div>
+        )}
         <select className="ctl" value={conf} onChange={(e) => setConf(e.target.value)} aria-label="Filter by conference">
           <option value="all">All conferences</option>
           {confs.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
         <input className="ctl w-36" placeholder="Search team…" value={q} onChange={(e) => setQ(e.target.value)} />
         <span className="text-2xs text-s-muted ml-auto hidden md:block">
-          {data.field_size}-team CFP · odds are a Monte-Carlo of committee selection + the bracket.
+          {live
+            ? "Live odds — eliminated teams fall to 0; survivors recomputed from the current bracket."
+            : actualAvail
+              ? "End-of-season odds — the projection as of the final regular-season day."
+              : `${data.field_size}-team CFP · odds are a Monte-Carlo of committee selection + the bracket.`}
         </span>
       </div>
 
@@ -165,7 +197,7 @@ export default function StandingsView() {
                           <td className="tabular">{t.record.w}-{t.record.l}</td>
                           <td>{t.win_pct.toFixed(3).replace(/^0/, "")}</td>
                           <td className="font-bold" style={{ color: eloTextColor(t.elo) }}>{t.elo.toFixed(0)}</td>
-                          {steps.map((s) => <td key={s.key}>{oddsCell(t.odds[s.key], t.made)}</td>)}
+                          {steps.map((s) => <td key={s.key}>{oddsCell(oddsOf(t)[s.key], madeOf(t))}</td>)}
                         </tr>
                       </Fragment>
                     );

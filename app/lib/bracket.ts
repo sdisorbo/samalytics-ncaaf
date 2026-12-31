@@ -3,7 +3,7 @@
 // every slot, the projected occupant and its chance to advance. The user can
 // pin outcomes ("this team wins this game"); pins lock that team's whole path,
 // and every other number recomputes conditional on them.
-import { ELO } from "./data";
+import { ELO, type Odds } from "./data";
 import { PLAYOFFS, hasActual } from "./playoffs";
 
 const HFA = 65; // matches scripts/build_data.py (higher seed hosts the first round)
@@ -204,4 +204,60 @@ export function simulate(field: FieldTeam[], games: Game[], forced: Record<strin
   }
   const cc = argmax(champ);
   return { games: gv, order: games, champ: { abbr: cc.k, p: cc.v / N } };
+}
+
+// ── live standings odds ──────────────────────────────────────────────────────
+// Re-derives each team's odds to reach every round GIVEN the games already
+// played: eliminated teams drop to 0, survivors' odds rise. Same reach-key
+// semantics as scripts/build_data.py (make / quarter / semi / final / champ),
+// so the "Live" and "End of season" columns are directly comparable.
+export type LiveStandings = { format: string; field: FieldTeam[]; fieldAbbrs: Set<string>; odds: Record<string, Odds> };
+
+const REACH_KEY: Record<Round, keyof Odds> = { R1: "quarter", QF: "semi", SF: "final", F: "champ" };
+
+export function liveStandings(season: string, N = 20000): LiveStandings | null {
+  if (!hasActual(season)) return null;
+  const { field, format } = getField(season);
+  const games = buildGames(field, format);
+  const forced = completedForced(season, games, field);
+  const elo = new Map(field.map((t) => [t.abbr, t.elo]));
+  const resolve = (slot: Slot, res: Record<string, string>) => (slot.fixed !== undefined ? slot.fixed : res[slot.from!]);
+
+  let s = 0x9e3779b9 >>> 0;
+  const rnd = () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  const keys: (keyof Odds)[] = ["make", "quarter", "semi", "final", "champ"];
+  const tally: Record<string, Record<string, number>> = {};
+  for (const t of field) tally[t.abbr] = Object.fromEntries(keys.map((k) => [k, 0]));
+
+  for (let i = 0; i < N; i++) {
+    const res: Record<string, string> = {};
+    for (const g of games) {
+      const A = resolve(g.a, res), B = resolve(g.b, res);
+      const f = forced[g.id];
+      let w: string;
+      if (f === A) w = A;
+      else if (f === B) w = B;
+      else {
+        const hfa = g.round === "R1" ? (g.home === "a" ? HFA : -HFA) : 0;
+        w = rnd() < winProb(elo.get(A)!, elo.get(B)!, hfa) ? A : B;
+      }
+      res[g.id] = w;
+      tally[w][REACH_KEY[g.round]]++; // winning a game reaches the next round
+    }
+    for (const t of field) if (t.bye) tally[t.abbr].quarter++; // byes are already in the quarterfinals
+  }
+
+  const odds: Record<string, Odds> = {};
+  for (const t of field) {
+    const o: Odds = { make: 1 }; // every field team made the playoff
+    for (const k of keys) if (k !== "make") o[k] = tally[t.abbr][k] / N;
+    odds[t.abbr] = o;
+  }
+  return { format, field, fieldAbbrs: new Set(field.map((t) => t.abbr)), odds };
 }
