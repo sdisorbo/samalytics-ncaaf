@@ -21,6 +21,7 @@ on:
     - cron: '0 4 * * 6'     # Fri 11:00 PM ET
     - cron: '0 22 * * 6'    # Sat  5:00 PM ET
     - cron: '0 4 * * 0'     # Sat 11:00 PM ET
+    - cron: '0 15 * * 0'    # Sun 10:00 AM ET  (weekly: win totals + ALICE)
 
 concurrency:
   group: update-data
@@ -83,15 +84,21 @@ jobs:
         if: steps.gate.outputs.in_season == 'true' || github.event_name == 'workflow_dispatch'
         run: python scripts/build_games.py
 
-      - name: Rebuild win totals + actual playoff brackets (CFBD)
+      # Light CFBD build — the live playoff bracket. ~3 calls/season, runs every
+      # time so the bracket stays current through the postseason.
+      - name: Rebuild actual playoff bracket (CFBD, light)
         if: steps.gate.outputs.in_season == 'true' || github.event_name == 'workflow_dispatch'
         env:
           CFBD_API_KEY: ${{ secrets.CFBD_API_KEY }}
+        run: python scripts/build_playoffs.py || echo "build_playoffs failed — keeping existing playoffs.json"
+
+      # Heavy CFBD builds (each re-fetches ~12 years) — WEEKLY only, plus manual
+      # dispatch, so they don't exhaust the CFBD free-tier rate limit daily.
+      - name: Rebuild win totals + ALICE (CFBD, heavy / weekly)
+        if: github.event.schedule == '0 15 * * 0' || github.event_name == 'workflow_dispatch'
+        env:
+          CFBD_API_KEY: ${{ secrets.CFBD_API_KEY }}
         run: |
-          # build_playoffs first — it's light (~3 calls/season) and drives the live
-          # bracket, so it must run before build_wins/build_alice exhaust the
-          # CFBD free-tier budget.
-          python scripts/build_playoffs.py || echo "build_playoffs failed — keeping existing playoffs.json"
           python scripts/build_wins.py || echo "build_wins failed — keeping existing wins.json"
           python scripts/build_alice.py || echo "build_alice failed — keeping existing models.json"
 
