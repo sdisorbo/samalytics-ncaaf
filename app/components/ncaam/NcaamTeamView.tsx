@@ -1,12 +1,13 @@
 "use client";
 import Link from "next/link";
 import NcaamShotChart from "./NcaamShotChart";
+import NcaamProfile from "./NcaamProfile";
 import { eloTextColor, oddsHeat } from "../../lib/teams";
-import { type NcaamTeam, type GameLogRow, type TeamStats, type ShotProfile, type TrendPoint } from "../../lib/ncaam";
+import { type NcaamTeam, type GameLogRow, type TeamStats, type ShotProfile, type TrendPoint, type TeamProfile } from "../../lib/ncaam";
 
 export type TeamPageData = {
   team: NcaamTeam; eloRank: number; trend: TrendPoint[];
-  gamelog: GameLogRow[]; stats: TeamStats; shots?: ShotProfile; updated: string;
+  gamelog: GameLogRow[]; stats: TeamStats; shots?: ShotProfile; profile?: TeamProfile; updated: string;
 };
 
 const ET = "America/New_York";
@@ -94,7 +95,7 @@ function EloTrend({ trend, color }: { trend: TrendPoint[]; color: string }) {
 }
 
 export default function NcaamTeamView({ data }: { data: TeamPageData }) {
-  const { team, eloRank, trend, gamelog, stats, shots, updated } = data;
+  const { team, eloRank, trend, gamelog, stats, shots, profile, updated } = data;
   const done = gamelog.filter((g) => g.completed && g.pf != null && g.pa != null);
   const ppg = done.length ? done.reduce((s, g) => s + (g.pf as number), 0) / done.length : undefined;
   const oppg = done.length ? done.reduce((s, g) => s + (g.pa as number), 0) / done.length : undefined;
@@ -160,6 +161,9 @@ export default function NcaamTeamView({ data }: { data: TeamPageData }) {
           </p>
         </div>
       </div>
+
+      {/* 538-style season profile: percentiles + opponent-quality splits */}
+      <NcaamProfile profile={profile} />
 
       {/* game log */}
       <div className="stat-card !p-0">

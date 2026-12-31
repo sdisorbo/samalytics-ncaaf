@@ -1,11 +1,11 @@
 "use client";
 import { Fragment, useMemo, useState } from "react";
 import Link from "next/link";
-import { ELO, ELO_RANK, type NcaamTeam, type OddsKey } from "../../lib/ncaam";
+import { ELO, ELO_RANK, SOS_RANK, type NcaamTeam, type OddsKey } from "../../lib/ncaam";
 import { eloTextColor, oddsHeat } from "../../lib/teams";
 
 type Mode = "all" | "conf";
-type SortKey = "elo" | "win_pct" | "ap" | OddsKey;
+type SortKey = "elo" | "win_pct" | "ap" | "sos" | OddsKey;
 
 const CONF_ORDER = ["Big Ten", "SEC", "Big 12", "ACC", "Big East", "WCC", "Mountain West", "American", "A10", "MVC"];
 const confRank = (c: string) => { const i = CONF_ORDER.indexOf(c); return i < 0 ? 99 : i; };
@@ -55,7 +55,7 @@ export default function NcaamStandings() {
 
     const get = (t: NcaamTeam): number =>
       sortKey === "ap" ? (t.ap_rank ? 100 - t.ap_rank : -1)
-        : sortKey === "elo" || sortKey === "win_pct" ? (t[sortKey] as number)
+        : sortKey === "elo" || sortKey === "win_pct" || sortKey === "sos" ? (t[sortKey] as number)
           : (t.odds[sortKey] ?? -1);
     rows.sort((a, b) => get(b) - get(a) || b.elo - a.elo);
     return [{ title: null as string | null, rows }];
@@ -67,7 +67,7 @@ export default function NcaamStandings() {
       {label}{sortable && sortKey === k ? " ↓" : ""}
     </th>
   );
-  const colSpan = 8 + ODDS_COLS.length;
+  const colSpan = 9 + ODDS_COLS.length;
 
   return (
     <>
@@ -82,7 +82,7 @@ export default function NcaamStandings() {
         </select>
         <input className="ctl w-36" placeholder="Search team…" value={q} onChange={(e) => setQ(e.target.value)} />
         <span className="text-2xs text-s-muted ml-auto hidden md:block">
-          Odds are a Monte-Carlo of selection + the bracket. Click a team for its page.
+          SoS = average opponent Elo. Odds are a Monte-Carlo of selection + the bracket. Click a team for its page.
         </span>
       </div>
 
@@ -98,6 +98,7 @@ export default function NcaamStandings() {
                 {th("win_pct", "PCT")}
                 {th("elo", "Elo")}
                 <th>Elo rk</th>
+                {th("sos", "SoS")}
                 {th("ap", "AP")}
                 {ODDS_COLS.map((c) => th(c.key, c.label))}
               </tr>
@@ -121,6 +122,10 @@ export default function NcaamStandings() {
                       <td>{t.win_pct.toFixed(3).replace(/^0/, "")}</td>
                       <td className="font-bold" style={{ color: eloTextColor(t.elo) }}>{t.elo.toFixed(0)}</td>
                       <td className="text-s-muted tabular">#{ELO_RANK[t.abbr]}</td>
+                      <td className="tabular whitespace-nowrap">
+                        <span className="font-semibold" style={{ color: eloTextColor(t.sos) }}>{t.sos.toFixed(0)}</span>
+                        <span className="text-s-muted text-2xs ml-1">#{SOS_RANK[t.abbr]}</span>
+                      </td>
                       <td className="text-s-muted tabular">{t.ap_rank ? `#${t.ap_rank}` : "-"}</td>
                       {ODDS_COLS.map((c) => <td key={c.key}>{oddsCell(t.odds[c.key])}</td>)}
                     </tr>

@@ -20,6 +20,7 @@ Usage
 import json
 import math
 import time
+import bisect
 import random
 import datetime
 import urllib.request
@@ -368,6 +369,43 @@ def main():
                 seen_dates[tid].add(day)
                 trend[tid].append({"date": day, "rating": round(elo[tid], 1)})
 
+    # ── schedule strength (avg opponent Elo), opponent-tier splits, scoring ──
+    # tiers are by the opponent's end-of-season Elo
+    TIERS = [("elite", "Elite", 1700, 10000), ("strong", "Strong", 1600, 1700),
+             ("average", "Average", 1500, 1600), ("weak", "Weak", 0, 1500)]
+
+    def tier_of(e):
+        for key, _lbl, lo, hi in TIERS:
+            if lo <= e < hi:
+                return key
+        return "weak"
+
+    opp_elos = defaultdict(list)
+    pf_sum = defaultdict(float)
+    pa_sum = defaultdict(float)
+    gp = defaultdict(int)
+    split_raw = defaultdict(lambda: defaultdict(lambda: {"w": 0, "l": 0, "pf": 0.0, "pa": 0.0, "g": 0}))
+    for g in games:
+        if not g["completed"] or g["hs"] is None or g["as"] is None:
+            continue
+        h, a = g["home"], g["away"]
+        if h not in meta or a not in meta:
+            continue
+        for me, opp, ms, os in ((h, a, g["hs"], g["as"]), (a, h, g["as"], g["hs"])):
+            if me not in d1:
+                continue
+            oe = get_elo(opp)                      # opponent's final Elo (non-D1 = NON_D1)
+            opp_elos[me].append(oe)
+            pf_sum[me] += ms
+            pa_sum[me] += os
+            gp[me] += 1
+            s = split_raw[me][tier_of(oe)]
+            s["g"] += 1
+            s["pf"] += ms
+            s["pa"] += os
+            s["w" if ms > os else "l"] += 1
+    sos = {tid: sum(v) / len(v) for tid, v in opp_elos.items() if v}
+
     # NCAA-tournament odds for every D-I team that has played
     played_ids = [tid for tid in d1 if rec[tid]["w"] + rec[tid]["l"] > 0 and tid in elo]
     odds = tournament_odds(played_ids, elo, conf_of)
@@ -383,6 +421,7 @@ def main():
             "abbr": m["abbr"], "name": m["name"], "logo": m["logo"], "color": m["color"],
             "conf": conf, "conf_short": conf_short.get(conf, conf),
             "elo": round(elo[tid], 1),
+            "sos": round(sos.get(tid, 0.0), 1),
             "record": rec[tid], "conf_record": crec[tid],
             "win_pct": round(rec[tid]["w"] / g, 4) if g else 0.0,
             "ap_rank": ap_by_tid.get(tid),
@@ -449,7 +488,84 @@ def main():
         if s:
             stats[m["abbr"]] = s
 
+    # ── 538-style season profile: each metric + its percentile across D-I, and
+    #    opponent-tier splits (how the team does at each level of opponent) ──
+    def ppg_of(tid):
+        return pf_sum[tid] / gp[tid] if gp[tid] else None
+
+    def oppg_of(tid):
+        return pa_sum[tid] / gp[tid] if gp[tid] else None
+
+    def mval(tid, ab, key):
+        if key == "elo":
+            return elo.get(tid)
+        if key == "sos":
+            return sos.get(tid)
+        if key == "ppg":
+            return ppg_of(tid)
+        if key == "oppg":
+            return oppg_of(tid)
+        if key == "margin":
+            p, o = ppg_of(tid), oppg_of(tid)
+            return (p - o) if (p is not None and o is not None) else None
+        return (stats.get(ab) or {}).get(key)
+
+    # (key, label, group, unit, better)
+    METRICS = [
+        ("elo",    "Elo rating",     "Overall", "int",  "high"),
+        ("sos",    "Schedule (SoS)", "Overall", "int",  "high"),
+        ("margin", "Net margin",     "Overall", "pm1",  "high"),
+        ("poss",   "Pace",           "Overall", "num1", "high"),
+        ("ppg",    "Points",         "Offense", "num1", "high"),
+        ("fgPct",  "FG%",            "Offense", "pct",  "high"),
+        ("tpPct",  "3P%",            "Offense", "pct",  "high"),
+        ("ftPct",  "FT%",            "Offense", "pct",  "high"),
+        ("apg",    "Assists",        "Offense", "num1", "high"),
+        ("oppg",   "Opp points",     "Defense", "num1", "low"),
+        ("rpg",    "Rebounds",       "Defense", "num1", "high"),
+        ("topg",   "Turnovers",      "Defense", "num1", "low"),
+    ]
+    played = [(t["abbr"], id_by_abbr.get(t["abbr"])) for t in teams]
+    allvals = {k: [] for (k, *_r) in METRICS}
+    for ab, tid in played:
+        for (k, *_r) in METRICS:
+            v = mval(tid, ab, k)
+            if v is not None:
+                allvals[k].append(v)
+    for k in allvals:
+        allvals[k].sort()
+
+    def pct_rank(k, v, better):
+        arr = allvals[k]
+        n = len(arr)
+        if n <= 1:
+            return 50
+        worse = bisect.bisect_left(arr, v) if better == "high" else n - bisect.bisect_right(arr, v)
+        return round(worse / (n - 1) * 100)
+
+    profiles = {}
+    for ab, tid in played:
+        pct = []
+        for (k, label, group, unit, better) in METRICS:
+            v = mval(tid, ab, k)
+            if v is None:
+                continue
+            pct.append({"key": k, "label": label, "group": group, "unit": unit,
+                        "v": round(v, 2), "p": pct_rank(k, v, better)})
+        splits = []
+        for key, lbl, lo, hi in TIERS:
+            s = split_raw[tid].get(key)
+            if s and s["g"]:
+                splits.append({"tier": key, "label": lbl,
+                               "lo": lo, "hi": (None if hi >= 10000 else hi),
+                               "g": s["g"], "w": s["w"], "l": s["l"],
+                               "margin": round((s["pf"] - s["pa"]) / s["g"], 1),
+                               "ppg": round(s["pf"] / s["g"], 1),
+                               "oppg": round(s["pa"] / s["g"], 1)})
+        profiles[ab] = {"sos": round(sos.get(tid, 0.0), 1), "splits": splits, "pct": pct}
+
     OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / "profiles.json").write_text(json.dumps(profiles, separators=(",", ":")))
     season_label = "2026-27"
     (OUT / "elo.json").write_text(json.dumps({
         "season": season_label, "updated": today.isoformat(),

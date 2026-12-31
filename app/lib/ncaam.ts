@@ -8,7 +8,7 @@ export type Odds = { make?: number; r32?: number; s16?: number; e8?: number; f4?
 export type OddsKey = keyof Odds;
 export type NcaamTeam = {
   abbr: string; name: string; logo: string | null; color: string;
-  conf: string; conf_short: string; elo: number;
+  conf: string; conf_short: string; elo: number; sos: number;
   record: Rec; conf_record: Rec; win_pct: number; ap_rank: number | null;
   odds: Odds;
 };
@@ -32,6 +32,15 @@ export type TeamStats = {
 export type ShotCell = [number, number];
 export type ShotProfile = { grid: Record<string, ShotCell>; made: number; att: number };
 
+// 538-style season profile: each metric + its percentile, plus opponent-tier splits
+export type MetricUnit = "int" | "num1" | "pm1" | "pct";
+export type PctMetric = { key: string; label: string; group: string; unit: MetricUnit; v: number; p: number };
+export type TierSplit = {
+  tier: string; label: string; lo: number; hi: number | null;
+  g: number; w: number; l: number; margin: number; ppg: number; oppg: number;
+};
+export type TeamProfile = { sos: number; splits: TierSplit[]; pct: PctMetric[] };
+
 export const ELO = eloJson as unknown as NcaamElo;
 export const GAMES = (gamesJson as unknown as { season: string; games: NcaamGame[] }).games;
 export const SEASON_LABEL = ELO.season;
@@ -41,4 +50,9 @@ export const TEAM_BY_ABBR: Record<string, NcaamTeam> = Object.fromEntries(ELO.te
 // global Elo rank (1 = best), stable regardless of table sort/filter
 export const ELO_RANK: Record<string, number> = Object.fromEntries(
   ELO.teams.map((t, i) => [t.abbr, i + 1]),
+);
+
+// strength-of-schedule rank (1 = toughest schedule)
+export const SOS_RANK: Record<string, number> = Object.fromEntries(
+  [...ELO.teams].sort((a, b) => b.sos - a.sos).map((t, i) => [t.abbr, i + 1]),
 );
