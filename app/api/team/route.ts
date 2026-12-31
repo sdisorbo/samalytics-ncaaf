@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
 import { cfbd, CURRENT_YEAR } from "../../lib/cfbdServer";
+import searchIndex from "../../../data/search.json";
+
+const TEAM_IDX = (searchIndex as { teams: { school: string; mascot: string | null; conference: string | null; logo: string | null; color: string }[] }).teams;
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -48,11 +51,16 @@ export async function GET(req: Request) {
     .map((r) => ({ id: r.id, name: `${r.firstName || ""} ${r.lastName || ""}`.trim(), position: r.position || "", jersey: r.jersey ?? null }))
     .sort((a, b) => a.name.localeCompare(b.name));
 
+  // Local index fallback so the header (logo/conference/mascot) still renders
+  // when the live API is unavailable.
+  const idx = TEAM_IDX.find((t) => t.school.toLowerCase() === team.toLowerCase());
   return NextResponse.json({
     team: {
-      school: meta?.school || team, mascot: meta?.mascot, conference: meta?.conference || seasons[0]?.conference,
-      logo: (meta?.logos && meta.logos[0]) || null,
-      color: meta?.color ? (meta.color.startsWith("#") ? meta.color : `#${meta.color}`) : "#7A7A7A",
+      school: meta?.school || idx?.school || team,
+      mascot: meta?.mascot ?? idx?.mascot ?? undefined,
+      conference: meta?.conference || seasons[0]?.conference || idx?.conference || undefined,
+      logo: (meta?.logos && meta.logos[0]) || idx?.logo || null,
+      color: meta?.color ? (meta.color.startsWith("#") ? meta.color : `#${meta.color}`) : (idx?.color || "#7A7A7A"),
     },
     seasons, roster: skill,
   });

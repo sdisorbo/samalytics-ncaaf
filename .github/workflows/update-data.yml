@@ -92,6 +92,14 @@ jobs:
           CFBD_API_KEY: ${{ secrets.CFBD_API_KEY }}
         run: python scripts/build_playoffs.py || echo "build_playoffs failed — keeping existing playoffs.json"
 
+      # Team search index (one /teams/fbs call) so the search box never depends
+      # on the live API at request time. Keeps the existing file if CFBD is down.
+      - name: Rebuild team search index (CFBD, light)
+        if: steps.gate.outputs.in_season == 'true' || github.event_name == 'workflow_dispatch'
+        env:
+          CFBD_API_KEY: ${{ secrets.CFBD_API_KEY }}
+        run: python scripts/build_search.py || echo "build_search failed — keeping existing search.json"
+
       # Heavy CFBD builds (each re-fetches ~12 years) — WEEKLY only, plus manual
       # dispatch, so they don't exhaust the CFBD free-tier rate limit daily.
       - name: Rebuild win totals + ALICE (CFBD, heavy / weekly)

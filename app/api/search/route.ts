@@ -1,46 +1,49 @@
 import { NextResponse } from "next/server";
 import { cfbd } from "../../lib/cfbdServer";
+import searchIndex from "../../../data/search.json";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-type CfbdTeam = { id: number; school: string; mascot?: string; abbreviation?: string; conference?: string; color?: string; logos?: string[] };
-type CfbdPlayer = { id: string; team: string; name: string; firstName?: string; lastName?: string; position?: string };
+type TeamIdx = { school: string; abbr: string | null; mascot: string | null; conference: string | null; logo: string | null; color: string };
+type CfbdPlayer = { id: string; team: string; name: string; position?: string };
+
+const TEAMS = (searchIndex as { teams: TeamIdx[] }).teams;
+const logoBySchool = new Map(TEAMS.map((t) => [t.school.toLowerCase(), t.logo]));
 
 export async function GET(req: Request) {
   const q = (new URL(req.url).searchParams.get("q") || "").trim();
   if (q.length < 2) return NextResponse.json({ players: [], teams: [] });
+  const ql = q.toLowerCase();
 
-  try {
-    const [players, teams] = await Promise.all([
-      cfbd<CfbdPlayer[]>("/player/search", { searchTerm: q }).catch(() => []),
-      cfbd<CfbdTeam[]>("/teams/fbs").catch(() => []),
-    ]);
+  // Teams: served from the committed index (scripts/build_search.py) — no live
+  // API, so team search keeps working even when the CFBD free-tier quota is spent.
+  const teams = TEAMS
+    .filter((t) => t.school.toLowerCase().includes(ql) || t.abbr?.toLowerCase() === ql || t.mascot?.toLowerCase().includes(ql))
+    .slice(0, 6)
+    .map((t) => ({ school: t.school, conference: t.conference ?? undefined, logo: t.logo, color: t.color }));
 
-    const ql = q.toLowerCase();
-    const logoOf = new Map(teams.map((t) => [t.school?.toLowerCase(), (t.logos && t.logos[0]) || null]));
-
-    const teamHits = teams
-      .filter((t) => t.school?.toLowerCase().includes(ql) || t.abbreviation?.toLowerCase() === ql || t.mascot?.toLowerCase().includes(ql))
-      .slice(0, 6)
-      .map((t) => ({
-        school: t.school, conference: t.conference,
-        logo: (t.logos && t.logos[0]) || null,
-        color: t.color ? (t.color.startsWith("#") ? t.color : `#${t.color}`) : "#7A7A7A",
-      }));
-
+  // Players: still live from CFBD — there is no local roster to index. Capped by
+  // a short timeout so a slow or rate-limited API never holds up the (local) team
+  // results; players come back empty in that case and recover on their own.
+  type Hit = { id: string; name: string; team: string; position: string; logo: string | null };
+  const fetchPlayers = async (): Promise<Hit[]> => {
+    const raw = await cfbd<CfbdPlayer[]>("/player/search", { searchTerm: q }).catch(() => []);
     const seen = new Set<string>();
-    const playerHits = [];
-    for (const p of players) {
+    const out: Hit[] = [];
+    for (const p of raw) {
       const key = `${p.name}|${p.team}|${p.position}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      playerHits.push({ id: p.id, name: p.name, team: p.team, position: p.position || "", logo: logoOf.get(p.team?.toLowerCase()) || null });
-      if (playerHits.length >= 20) break;
+      out.push({ id: p.id, name: p.name, team: p.team, position: p.position || "", logo: logoBySchool.get(p.team?.toLowerCase()) || null });
+      if (out.length >= 20) break;
     }
+    return out;
+  };
+  const players = await Promise.race([
+    fetchPlayers().catch(() => [] as Hit[]),
+    new Promise<Hit[]>((r) => setTimeout(() => r([]), 1500)),
+  ]);
 
-    return NextResponse.json({ players: playerHits, teams: teamHits });
-  } catch (e) {
-    return NextResponse.json({ players: [], teams: [], error: String(e) }, { status: 200 });
-  }
+  return NextResponse.json({ players, teams });
 }
