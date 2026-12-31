@@ -1,13 +1,27 @@
 "use client";
 import { Fragment, useMemo, useState } from "react";
-import { ELO, ELO_RANK, type NcaamTeam } from "../../lib/ncaam";
-import { eloTextColor } from "../../lib/teams";
+import Link from "next/link";
+import { ELO, ELO_RANK, type NcaamTeam, type OddsKey } from "../../lib/ncaam";
+import { eloTextColor, oddsHeat } from "../../lib/teams";
 
 type Mode = "all" | "conf";
-type SortKey = "elo" | "win_pct" | "ap";
+type SortKey = "elo" | "win_pct" | "ap" | OddsKey;
 
 const CONF_ORDER = ["Big Ten", "SEC", "Big 12", "ACC", "Big East", "WCC", "Mountain West", "American", "A10", "MVC"];
 const confRank = (c: string) => { const i = CONF_ORDER.indexOf(c); return i < 0 ? 99 : i; };
+
+const ODDS_COLS: { key: OddsKey; label: string }[] = [
+  { key: "make", label: "Make" }, { key: "r32", label: "R32" }, { key: "s16", label: "S16" },
+  { key: "e8", label: "E8" }, { key: "f4", label: "F4" }, { key: "champ", label: "Champ" },
+];
+
+function oddsCell(x: number | undefined) {
+  if (x == null || x <= 0) return <span className="text-s-muted">-</span>;
+  const p = x * 100;
+  const label = x >= 0.9995 ? "100%" : p < 1 ? "<1%" : `${p.toFixed(0)}%`;
+  const { bg, fg } = oddsHeat(x);
+  return <span className="inline-block rounded px-1.5 py-0.5 font-semibold" style={{ background: bg, color: fg }}>{label}</span>;
+}
 
 export default function NcaamStandings() {
   const [mode, setMode] = useState<Mode>("all");
@@ -39,17 +53,21 @@ export default function NcaamStandings() {
       }));
     }
 
-    const get = (t: NcaamTeam) => sortKey === "ap" ? (t.ap_rank ? 100 - t.ap_rank : -1) : (t[sortKey] as number);
+    const get = (t: NcaamTeam): number =>
+      sortKey === "ap" ? (t.ap_rank ? 100 - t.ap_rank : -1)
+        : sortKey === "elo" || sortKey === "win_pct" ? (t[sortKey] as number)
+          : (t.odds[sortKey] ?? -1);
     rows.sort((a, b) => get(b) - get(a) || b.elo - a.elo);
     return [{ title: null as string | null, rows }];
   }, [teams, mode, sortKey, q, conf]);
 
   const sortable = mode === "all";
   const th = (k: SortKey, label: string) => (
-    <th onClick={sortable ? () => setSortKey(k) : undefined} style={{ cursor: sortable ? "pointer" : "default" }}>
+    <th key={k} onClick={sortable ? () => setSortKey(k) : undefined} style={{ cursor: sortable ? "pointer" : "default" }}>
       {label}{sortable && sortKey === k ? " ↓" : ""}
     </th>
   );
+  const colSpan = 8 + ODDS_COLS.length;
 
   return (
     <>
@@ -64,7 +82,7 @@ export default function NcaamStandings() {
         </select>
         <input className="ctl w-36" placeholder="Search team…" value={q} onChange={(e) => setQ(e.target.value)} />
         <span className="text-2xs text-s-muted ml-auto hidden md:block">
-          {teams.length} D-I teams · Elo from game results.
+          Odds are a Monte-Carlo of selection + the bracket. Click a team for its page.
         </span>
       </div>
 
@@ -81,21 +99,22 @@ export default function NcaamStandings() {
                 {th("elo", "Elo")}
                 <th>Elo rk</th>
                 {th("ap", "AP")}
+                {ODDS_COLS.map((c) => th(c.key, c.label))}
               </tr>
             </thead>
             <tbody>
               {sections.map((sec, si) => (
                 <Fragment key={sec.title ?? `s${si}`}>
-                  {sec.title && <tr className="grp-row"><td className="lft" colSpan={8}>{sec.title}</td></tr>}
+                  {sec.title && <tr className="grp-row"><td className="lft" colSpan={colSpan}>{sec.title}</td></tr>}
                   {sec.rows.map((t, ri) => (
                     <tr key={t.abbr}>
                       <td className="lft text-s-muted stk stk0 font-semibold">{ri + 1}</td>
                       <td className="lft stk stk1">
-                        <span className="inline-flex items-center gap-2.5 font-semibold">
+                        <Link href={`/ncaam/team/${encodeURIComponent(t.abbr)}`} className="inline-flex items-center gap-2.5 font-semibold hover:underline">
                           {t.logo ? <img src={t.logo} alt="" width={22} height={22} className="object-contain" loading="lazy" /> : <span style={{ width: 22 }} />}
                           <span className="hidden sm:inline">{t.name}</span>
                           <span className="sm:hidden">{t.abbr}</span>
-                        </span>
+                        </Link>
                       </td>
                       <td className="lft text-s-muted text-2xs tabular">{mode === "conf" ? `${t.conf_record.w}-${t.conf_record.l}` : t.conf_short}</td>
                       <td className="tabular">{t.record.w}-{t.record.l}</td>
@@ -103,6 +122,7 @@ export default function NcaamStandings() {
                       <td className="font-bold" style={{ color: eloTextColor(t.elo) }}>{t.elo.toFixed(0)}</td>
                       <td className="text-s-muted tabular">#{ELO_RANK[t.abbr]}</td>
                       <td className="text-s-muted tabular">{t.ap_rank ? `#${t.ap_rank}` : "-"}</td>
+                      {ODDS_COLS.map((c) => <td key={c.key}>{oddsCell(t.odds[c.key])}</td>)}
                     </tr>
                   ))}
                 </Fragment>
@@ -111,6 +131,12 @@ export default function NcaamStandings() {
           </table>
         </div>
       </div>
+      <p className="text-2xs text-s-muted mt-3 max-w-3xl leading-relaxed">
+        Tournament odds are a Monte-Carlo of the 68-team field: each run picks a weighted conference-tournament
+        champion for all 32 auto-bids, fills the 36 at-large spots with the best remaining teams, seeds the 68,
+        and plays the bracket out by Elo. It&apos;s early, so these are broad projections that will sharpen as the
+        season goes. <b>Make</b> = reach the field; the rest are the odds of reaching each round.
+      </p>
     </>
   );
 }

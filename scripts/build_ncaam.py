@@ -20,6 +20,7 @@ Usage
 import json
 import math
 import time
+import random
 import datetime
 import urllib.request
 import urllib.error
@@ -36,6 +37,15 @@ NON_D1    = 1300.0         # fixed rating for non-Division-I opponents (not trac
 CARRY     = 0.60           # offseason: new = 1500 + CARRY*(old-1500) (regress 40%)
 AHEAD     = 8              # days of upcoming games to include
 TODAY     = datetime.date.today()
+
+# NCAA-tournament Monte-Carlo
+N_SIMS    = 4000           # simulations
+SEL_NOISE = 70.0           # season-is-young selection noise, in Elo points
+CONF_T    = 160.0          # conference-tournament "temperature" (Elo per e-fold)
+FIELD     = 68             # bracket field; 64 play the main bracket
+# standard 16-team region bracket order by seed (1v16, 8v9, ...)
+BRACKET_ORDER = [1, 16, 8, 9, 5, 12, 4, 13, 6, 11, 3, 14, 7, 10, 2, 15]
+ROUND_KEYS = ["r32", "s16", "e8", "f4", "final", "champ"]
 
 OUT   = Path(__file__).resolve().parent.parent / "data" / "ncaam"
 CACHE = Path(__file__).resolve().parent / ".cache" / "ncaam"
@@ -183,6 +193,29 @@ def load_rankings(meta):
     return out, ap_by_tid
 
 
+# ── team season statistics ───────────────────────────────────────────────────
+def load_team_stats(tid):
+    d = fetch(f"{CORE}/seasons/{SEASON}/types/2/teams/{tid}/statistics", f"stats_{SEASON}_{tid}", ttl_days=0.5)
+    if not d:
+        return None
+    flat = {}
+    for c in d.get("splits", {}).get("categories", []):
+        for s in c.get("stats", []):
+            flat[s.get("name")] = s.get("value")
+            flat[s.get("name") + "_d"] = s.get("displayValue")
+    g = flat.get
+    out = {
+        "fgPct": g("fieldGoalPct"), "fg": g("fieldGoals_d"),
+        "tpPct": g("threePointFieldGoalPct"),
+        "tpm": g("avgThreePointFieldGoalsMade"), "tpa": g("avgThreePointFieldGoalsAttempted"),
+        "ftPct": g("freeThrowPct"), "ft": g("freeThrows_d"),
+        "apg": g("avgAssists"), "rpg": g("avgRebounds"), "orpg": g("avgOffensiveRebounds"),
+        "spg": g("avgSteals"), "bpg": g("avgBlocks"), "topg": g("avgTurnovers"),
+        "poss": g("avgEstimatedPossessions"), "ppp": g("pointsPerEstimatedPossessions"),
+    }
+    return {k: v for k, v in out.items() if v is not None}
+
+
 # ── Elo runner + preseason seeding ───────────────────────────────────────────
 def run_elo(games, elo, d1):
     """Apply margin-adjusted Elo over `games`, updating `elo` for D-I teams only.
@@ -226,6 +259,57 @@ def preseason_ratings(d1):
     OUT.mkdir(parents=True, exist_ok=True)
     PRESEASON_FP.write_text(json.dumps(elo, separators=(",", ":")))
     return elo
+
+
+# ── NCAA-tournament odds (Monte-Carlo) ───────────────────────────────────────
+def build_seeds64(ranked):
+    """Arrange the top 64 (best→worst) into bracket-position order: four regions,
+    each in standard 1v16/8v9/… seed order, so adjacent pairs are real matchups
+    and region champions meet correctly in the Final Four."""
+    regions = [[None] * 16 for _ in range(4)]
+    for r, tid in enumerate(ranked):
+        regions[r % 4][r // 4] = tid       # snake seeding across regions
+    out = []
+    for reg in regions:
+        for s in BRACKET_ORDER:
+            out.append(reg[s - 1])
+    return out
+
+
+def tournament_odds(teams_ids, elo, conf_of):
+    """Monte-Carlo make%/round odds. Each sim: a weighted conference-tournament
+    winner per league takes the 32 auto-bids, the best remaining teams fill the
+    36 at-large spots, the 68 are seeded, and the 64-team bracket is played by
+    Elo. Returns {tid: {make, r32, s16, e8, f4, champ}} as probabilities."""
+    rng = random.Random(17)
+    conf_members = defaultdict(list)
+    for tid in teams_ids:
+        conf_members[conf_of(tid)].append(tid)
+    confs = [(c, m) for c, m in conf_members.items() if m]
+    conf_w = {c: [math.exp((elo[t] - 1500) / CONF_T) for t in m] for c, m in confs}
+
+    tally = {tid: dict(make=0, r32=0, s16=0, e8=0, f4=0, champ=0) for tid in teams_ids}
+
+    for _ in range(N_SIMS):
+        sc = {tid: elo[tid] + rng.gauss(0, SEL_NOISE) for tid in teams_ids}
+        autos = {rng.choices(m, weights=conf_w[c])[0] for c, m in confs}  # 1 per league
+        rest = sorted((t for t in teams_ids if t not in autos), key=lambda t: -sc[t])
+        field = list(autos) + rest[: max(0, FIELD - len(autos))]
+        field.sort(key=lambda t: -sc[t])
+        for tid in field:
+            tally[tid]["make"] += 1
+        alive = build_seeds64(field[:64])
+        for rnd in ROUND_KEYS:                       # play the bracket down
+            nxt = []
+            for i in range(0, len(alive), 2):
+                a, b = alive[i], alive[i + 1]
+                w = a if rng.random() < win_prob(elo[a], elo[b]) else b
+                if rnd in tally[w]:                   # 'final' isn't a tracked column
+                    tally[w][rnd] += 1
+                nxt.append(w)
+            alive = nxt
+
+    return {tid: {k: round(v / N_SIMS, 4) for k, v in t.items()} for tid, t in tally.items()}
 
 
 # ── build ────────────────────────────────────────────────────────────────────
@@ -284,6 +368,10 @@ def main():
                 seen_dates[tid].add(day)
                 trend[tid].append({"date": day, "rating": round(elo[tid], 1)})
 
+    # NCAA-tournament odds for every D-I team that has played
+    played_ids = [tid for tid in d1 if rec[tid]["w"] + rec[tid]["l"] > 0 and tid in elo]
+    odds = tournament_odds(played_ids, elo, conf_of)
+
     # assemble team rows (D1 teams that have played)
     teams = []
     for tid, m in meta.items():
@@ -298,6 +386,7 @@ def main():
             "record": rec[tid], "conf_record": crec[tid],
             "win_pct": round(rec[tid]["w"] / g, 4) if g else 0.0,
             "ap_rank": ap_by_tid.get(tid),
+            "odds": odds.get(tid, {}),
         })
     teams.sort(key=lambda t: -t["elo"])
 
@@ -329,6 +418,37 @@ def main():
             "hs": g["hs"], "as": g["as"], "homeWinP": round(wp, 3),
         })
 
+    # per-team full game log (both teams' perspective), from every season game
+    gamelog = defaultdict(list)
+    for g in games:
+        if g["home"] not in meta or g["away"] not in meta:
+            continue
+        hp = win_prob(get_elo(g["home"]), get_elo(g["away"]), 0.0 if g["neutral"] else HFA)
+        for me_id, opp_id, loc, me_s, opp_s, wp in (
+            (g["home"], g["away"], "H", g["hs"], g["as"], hp),
+            (g["away"], g["home"], "A", g["as"], g["hs"], 1.0 - hp),
+        ):
+            if me_id not in d1:
+                continue
+            done = g["completed"] and me_s is not None and opp_s is not None
+            gamelog[meta[me_id]["abbr"]].append({
+                "date": g["date"], "opp": meta[opp_id]["abbr"], "oppLogo": meta[opp_id]["logo"],
+                "loc": "N" if g["neutral"] else loc, "completed": g["completed"],
+                "pf": me_s, "pa": opp_s, "won": (me_s > opp_s) if done else None,
+                "winP": round(wp, 3),
+            })
+    for k in gamelog:
+        gamelog[k].sort(key=lambda x: x["date"] or "")
+
+    # team season statistics (shooting splits etc.) for every D-I team that played
+    stats = {}
+    for tid, m in meta.items():
+        if tid not in d1 or rec[tid]["w"] + rec[tid]["l"] == 0:
+            continue
+        s = load_team_stats(tid)
+        if s:
+            stats[m["abbr"]] = s
+
     OUT.mkdir(parents=True, exist_ok=True)
     season_label = "2026-27"
     (OUT / "elo.json").write_text(json.dumps({
@@ -341,6 +461,8 @@ def main():
         "n_games": sum(1 for g in games if g["completed"]),
     }, separators=(",", ":")))
     (OUT / "games.json").write_text(json.dumps({"season": season_label, "games": gout}, separators=(",", ":")))
+    (OUT / "gamelogs.json").write_text(json.dumps(gamelog, separators=(",", ":")))
+    (OUT / "stats.json").write_text(json.dumps(stats, separators=(",", ":")))
 
     top = teams[0] if teams else {}
     print(f"NCAAM {season_label}: {len(teams)} teams, {sum(1 for g in games if g['completed'])} games, "

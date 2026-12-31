@@ -115,9 +115,15 @@ jobs:
           python scripts/build_alice.py || echo "build_alice failed — keeping existing models.json"
 
       # ── Men's basketball (ESPN, no key) ──────────────────────────────────────
-      - name: Rebuild NCAAM Elo / standings / games / rankings (ESPN)
+      - name: Rebuild NCAAM Elo / standings / odds / games / stats (ESPN)
         if: steps.gate.outputs.basketball == 'true' || github.event_name == 'workflow_dispatch'
         run: python scripts/build_ncaam.py || echo "build_ncaam failed — keeping existing data/ncaam/*.json"
+
+      # Heavy: one play-by-play fetch per game to aggregate shot-chart zones.
+      # WEEKLY (Sunday) only, plus manual dispatch, since it refetches the season.
+      - name: Rebuild NCAAM shot charts (ESPN, heavy / weekly)
+        if: (github.event.schedule == '0 15 * * 0' || github.event_name == 'workflow_dispatch') && steps.gate.outputs.basketball == 'true'
+        run: python scripts/build_ncaam_shots.py || echo "build_ncaam_shots failed — keeping existing shots.json"
 
       - name: Commit & push if changed
         if: steps.gate.outputs.run == 'true' || github.event_name == 'workflow_dispatch'

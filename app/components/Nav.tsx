@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import clsx from "clsx";
 import SiteSwitcher from "./SiteSwitcher";
 import GlobalSearch from "./GlobalSearch";
+import NcaamSearch from "./ncaam/NcaamSearch";
 import { sportFromPath, SPORT_LABEL, SPORT_HOME, NAV_LINKS } from "../lib/sport";
 
 function ThemeToggle() {
@@ -54,7 +55,7 @@ export default function Nav() {
           </Link>
           <div className="-ml-1.5"><SiteSwitcher /></div>
           <div className="flex items-center gap-1 ml-auto">
-            {sport === "ncaaf" && <GlobalSearch />}
+            {sport === "ncaaf" ? <GlobalSearch /> : <NcaamSearch />}
             <ThemeToggle />
             <button className="sm:hidden w-9 h-9 flex flex-col items-center justify-center gap-1.5"
               onClick={() => setMenuOpen((v) => !v)} aria-label={menuOpen ? "Close menu" : "Open menu"}>
