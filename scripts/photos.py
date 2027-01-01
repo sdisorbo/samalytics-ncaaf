@@ -19,16 +19,25 @@ import urllib.request
 AGENT = {"User-Agent": "samalytics-photos/0.1 (college sports site)"}
 
 
-def get(url, params):
+def get(url, params, want=None):
+    """Fetch JSON. Retries on HTTP 429 and on a 200 body that is missing the
+    expected key `want` (Wikidata sometimes answers with a maxlag/ratelimit
+    error body), so a transient hiccup never crashes the run."""
     q = url + "?" + urllib.parse.urlencode(params)
     for wait in (3, 12, 30, None):
         try:
             with urllib.request.urlopen(urllib.request.Request(q, headers=AGENT), timeout=60) as r:
-                return json.load(r)
+                data = json.load(r)
+            if want is None or (isinstance(data, dict) and want in data):
+                return data
+            if wait is None:
+                return data
+            time.sleep(wait)
         except urllib.error.HTTPError as e:
             if e.code != 429 or wait is None:
                 raise
             time.sleep(max(wait, int(e.headers.get("Retry-After") or 0)))
+    return {}
 
 
 def plain(text):
@@ -43,7 +52,7 @@ def main():
 
     hits = get("https://www.wikidata.org/w/api.php", {
         "action": "wbsearchentities", "format": "json", "language": "en",
-        "type": "item", "limit": 8, "search": name})["search"]
+        "type": "item", "limit": 8, "search": name}, want="search").get("search", [])
     if not hits:
         print(f'No Wikidata entity found for "{name}". Use a team-logo cover instead.')
         return
@@ -51,7 +60,7 @@ def main():
     ids = [h["id"] for h in hits]
     ents = get("https://www.wikidata.org/w/api.php", {
         "action": "wbgetentities", "format": "json", "ids": "|".join(ids),
-        "props": "claims|descriptions|labels", "languages": "en"})["entities"]
+        "props": "claims|descriptions|labels", "languages": "en"}, want="entities").get("entities", {})
 
     candidates = []  # (qid, label, description, "File:...")
     for qid in ids:
@@ -96,7 +105,7 @@ def main():
         if not re.match(r"(CC|Public domain|No restrictions)", licence, re.I):
             continue
         cover = {
-            "url": i["thumburl"],
+            "url": i["thumburl"].split("?")[0],
             "alt": label,
             "artist": plain(meta.get("Artist", {}).get("value"))[:80] or "unknown author",
             "license": licence,

@@ -3,7 +3,7 @@
   "category": "Data",
   "title": "Where Elo and the AP poll see it differently",
   "dek": "The model's top 10 mostly tracks the poll, with two loud exceptions: Arizona and Texas.",
-  "cover": { "team": "ARIZ", "alt": "Arizona Wildcats logo" },
+  "cover": { "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/81/Tommy_Lloyd_2_%28cropped%29.jpg/500px-Tommy_Lloyd_2_%28cropped%29.jpg", "alt": "Arizona head coach Tommy Lloyd", "artist": "MGoBlog", "license": "CC BY-SA 2.0", "page": "https://commons.wikimedia.org/wiki/File:Tommy_Lloyd_2_(cropped).jpg", "position": "50% 20%" },
   "blocks": [
     { "type": "p", "text": "The Samalytics Elo rating and the AP poll agree on the shape of the season. Illinois leads both, and most of the top 10 lines up within a few spots. The interesting part is where they part ways." },
     { "type": "p", "text": "Arizona is the clearest split. The model has the Wildcats second on the strength of their results and schedule, while the poll has them tenth. Texas runs the other way. Voters put the unbeaten Longhorns second, but Elo, which weighs opponent quality, has them eighth." },

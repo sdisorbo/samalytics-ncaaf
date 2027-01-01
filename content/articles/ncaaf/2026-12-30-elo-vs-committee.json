@@ -3,7 +3,7 @@
   "category": "Data",
   "title": "Where on-field Elo and the résumé rating split",
   "dek": "The selection rating leans on who you beat. Raw Elo leans on how you played. The top seeds look different through each.",
-  "cover": { "team": "ND", "alt": "Notre Dame Fighting Irish logo" },
+  "cover": { "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0a/Marcus_Freeman_at_Wright-Patterson_2009_%28cropped%29.jpg/500px-Marcus_Freeman_at_Wright-Patterson_2009_%28cropped%29.jpg", "alt": "Notre Dame head coach Marcus Freeman", "artist": "Ben Strasser, U.S. Air Force", "license": "Public domain", "page": "https://commons.wikimedia.org/wiki/File:Marcus_Freeman_at_Wright-Patterson_2009_(cropped).jpg", "position": "50% 25%" },
   "blocks": [
     { "type": "p", "text": "Samalytics carries two ratings for each team. One is raw Elo, which moves on game results and margin. The other is the résumé rating that feeds the Playoff selection model, which rewards wins over strong opponents. For most teams the two agree. At the top they pull apart." },
     { "type": "p", "text": "The résumé rating is higher than Elo for every team in the chase group. Notre Dame shows the widest gap at 75 points, then Georgia at 68. These teams banked quality wins, so the selection rating holds them up even where Elo, which cares more about how close recent games were, is cooler." },

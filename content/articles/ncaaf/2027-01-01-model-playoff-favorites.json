@@ -3,7 +3,7 @@
   "category": "Playoff",
   "title": "Georgia leads the model's Playoff field",
   "dek": "The Samalytics Elo model makes the Bulldogs a clear favorite, with Utah and Notre Dame in chase.",
-  "cover": { "team": "UGA", "alt": "Georgia Bulldogs logo" },
+  "cover": { "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1d/Kirby_Smart_in_2013.jpg/500px-Kirby_Smart_in_2013.jpg", "alt": "Georgia head coach Kirby Smart", "artist": "Matt Velazquez", "license": "CC BY 2.0", "page": "https://commons.wikimedia.org/wiki/File:Kirby_Smart_in_2013.jpg", "position": "50% 20%" },
   "blocks": [
     { "type": "p", "text": "Georgia is the team to beat. The Samalytics Elo model, which rates every FBS team on game results and then runs the Playoff as a Monte-Carlo simulation, gives the Bulldogs a 36 percent chance to win the title. No other team clears 18 percent." },
     { "type": "p", "text": "Utah sits second at 17 percent. The Utes are the only unbeaten team left at 13-0, and the model reads their resume a notch below Georgia's. Notre Dame follows at 12 percent, then Wake Forest at 9 percent. After that the field thins out fast." },

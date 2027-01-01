@@ -3,7 +3,7 @@
   "category": "Data",
   "title": "The teams that gained the most Elo this season",
   "dek": "Oklahoma State climbed more than 400 points from September to now. Here is who else moved up.",
-  "cover": { "team": "OKST", "alt": "Oklahoma State Cowboys logo" },
+  "cover": { "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/63/Coach_Gundy_adresses_the_media_after_the_BCS_Countdown_%28cropped%29.jpg/500px-Coach_Gundy_adresses_the_media_after_the_BCS_Countdown_%28cropped%29.jpg", "alt": "Oklahoma State head coach Mike Gundy", "artist": "KT King", "license": "CC BY 2.0", "page": "https://commons.wikimedia.org/wiki/File:Coach_Gundy_adresses_the_media_after_the_BCS_Countdown_(cropped).jpg", "position": "50% 25%" },
   "blocks": [
     { "type": "p", "text": "Elo starts each season from a carried-over rating and moves with every result. Over a full year the swing shows which teams outran their preseason number. Oklahoma State moved the most, gaining about 400 points from its first game to its last." },
     { "type": "p", "text": "Wake Forest is next at 356, and it did its climbing while staying in the Playoff chase, which is harder because beating good teams moves Elo less than beating weak ones. Florida Atlantic, Oregon State, Liberty and Georgia Southern round out the top of the board." },

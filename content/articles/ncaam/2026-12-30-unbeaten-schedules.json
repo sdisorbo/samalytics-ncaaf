@@ -3,7 +3,7 @@
   "category": "Data",
   "title": "Unbeaten, but against whom?",
   "dek": "Vanderbilt and Texas are 14-0. Their schedules have been the softest among the contenders.",
-  "cover": { "team": "VAN", "alt": "Vanderbilt Commodores logo" },
+  "cover": { "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/60/Sean_Miller.jpg/500px-Sean_Miller.jpg", "alt": "Texas head coach Sean Miller", "artist": "Jon Shecket, user Jshecket at the English Wikipedia", "license": "CC BY-SA 3.0", "page": "https://commons.wikimedia.org/wiki/File:Sean_Miller.jpg", "position": "50% 20%" },
   "blocks": [
     { "type": "p", "text": "Two power teams are still perfect. Vanderbilt and Texas both sit at 14-0. A closer look at who they have faced explains why the model rates them below the one-loss teams above them." },
     { "type": "p", "text": "Samalytics tracks strength of schedule as the average Elo of a team's opponents. Vanderbilt's figure is about 1502 and Texas is near 1517. The teams ahead of them have all played tougher slates. Illinois, Duke, Arizona and Houston each sit above 1620, meaning their typical opponent has been roughly a tournament-quality team." },
