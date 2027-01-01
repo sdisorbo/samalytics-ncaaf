@@ -9,6 +9,7 @@ import { sportFromPath } from "../lib/sport";
 const SITES = [
   { code: "MLB", href: "https://samalytics-mlb.vercel.app" },
   { code: "NFL", href: "https://samalytics-nfl.vercel.app" },
+  { code: "NBA", href: "https://sdisorbo.github.io/samalytics-nba/" },
   { code: "NCAAF", href: "/" },
   { code: "NCAAM", href: "/ncaam" },
   { code: "NHL", href: "https://samalytics-nhl.vercel.app" },
