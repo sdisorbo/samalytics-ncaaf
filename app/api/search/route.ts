@@ -42,7 +42,9 @@ export async function GET(req: Request) {
   };
   const players = await Promise.race([
     fetchPlayers().catch(() => [] as Hit[]),
-    new Promise<Hit[]>((r) => setTimeout(() => r([]), 1500)),
+    // Generous enough that a cold lambda / first CFBD hit still returns players;
+    // teams already resolved locally above, so this only caps the live call.
+    new Promise<Hit[]>((r) => setTimeout(() => r([]), 4500)),
   ]);
 
   return NextResponse.json({ players, teams });

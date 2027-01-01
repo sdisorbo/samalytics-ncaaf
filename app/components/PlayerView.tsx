@@ -20,9 +20,9 @@ export default function PlayerView({ id, name, team, pos }: { id: string; name: 
 
   useEffect(() => {
     setData(null); setErr(false);
-    fetch(`/api/player?id=${id}&n=${encodeURIComponent(name)}&p=${encodeURIComponent(pos)}`)
+    fetch(`/api/player?id=${id}&n=${encodeURIComponent(name)}&t=${encodeURIComponent(team)}&p=${encodeURIComponent(pos)}`)
       .then((r) => r.json()).then(setData).catch(() => setErr(true));
-  }, [id, name, pos]);
+  }, [id, name, team, pos]);
 
   if (err) return <p className="text-s-muted">Could not load this player.</p>;
   if (!data) return <Loading name={name} team={team} pos={pos} />;
