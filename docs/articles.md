@@ -80,8 +80,9 @@ All also take `title`, `subtitle?` and `note?`.
 
 ## Cover
 
-Prefer a freely licensed Wikimedia Commons photo of the person the article is mostly about (a player
-or coach). Run `python3 scripts/photos.py "Full Name"` to find one: it searches Wikidata and Commons
+Prefer a freely licensed Wikimedia Commons in-game action shot of a player from a team the article is
+about. Use a coach, headshot or press-conference photo only when no game photo exists. If the photo is
+from an earlier season, say the year in `alt`. Run `python3 scripts/photos.py "Full Name"` to find one: it searches Wikidata and Commons
 and prints a ready `cover` block with the image URL and credit. Open the `page` URL and confirm the
 photo is actually that person in this sport before you use it. The `cover` fields are
 `url`, `alt`, `artist`, `license`, `page`, and optional `position` (for example `"50% 0%"` when a

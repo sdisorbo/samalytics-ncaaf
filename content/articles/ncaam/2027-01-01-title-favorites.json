@@ -3,7 +3,7 @@
   "category": "Bracket",
   "title": "Three teams sit atop the model's title board",
   "dek": "Illinois, Duke and Arizona are bunched at the top. The two unbeatens rate a step behind.",
-  "cover": { "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a5/Brad_Underwood.jpg/500px-Brad_Underwood.jpg", "alt": "Illinois head coach Brad Underwood", "artist": "Marc-Gregor Campredon", "license": "CC BY-SA 2.0", "page": "https://commons.wikimedia.org/wiki/File:Brad_Underwood.jpg", "position": "50% 20%" },
+  "cover": {"url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/03/Maliq_Brown.jpg/960px-Maliq_Brown.jpg", "alt": "Duke's Maliq Brown in the 2026 ACC Tournament against Clemson", "artist": "TigerNet.com", "license": "CC BY 4.0", "page": "https://commons.wikimedia.org/wiki/File:Maliq_Brown.jpg"},
   "blocks": [
     { "type": "p", "text": "The Samalytics model does not have one clear favorite in men's basketball. It rates every Division-I team on margin-adjusted results, then simulates the tournament. Illinois comes out first at 13 percent to win it, with Duke and Arizona right behind near 12 percent each." },
     { "type": "p", "text": "The two unbeaten power teams, Vanderbilt and Texas, sit lower at 7 and 5 percent. Both are 14-0, but they have played the softest schedules among the contenders, so the model is not yet sold. Houston, Michigan State and Virginia fill out the next tier." },
