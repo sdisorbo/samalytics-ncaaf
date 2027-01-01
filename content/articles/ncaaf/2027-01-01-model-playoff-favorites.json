@@ -1,0 +1,26 @@
+{
+  "date": "2027-01-01",
+  "category": "Playoff",
+  "title": "Georgia leads the model's Playoff field",
+  "dek": "The Samalytics Elo model makes the Bulldogs a clear favorite, with Utah and Notre Dame in chase.",
+  "cover": { "team": "UGA", "alt": "Georgia Bulldogs logo" },
+  "blocks": [
+    { "type": "p", "text": "Georgia is the team to beat. The Samalytics Elo model, which rates every FBS team on game results and then runs the Playoff as a Monte-Carlo simulation, gives the Bulldogs a 36 percent chance to win the title. No other team clears 18 percent." },
+    { "type": "p", "text": "Utah sits second at 17 percent. The Utes are the only unbeaten team left at 13-0, and the model reads their resume a notch below Georgia's. Notre Dame follows at 12 percent, then Wake Forest at 9 percent. After that the field thins out fast." },
+    { "type": "chart", "chart": { "kind": "bars", "title": "Georgia is the model's Playoff favorite", "subtitle": "Title odds from the Samalytics Monte-Carlo, top eight", "suffix": "%", "decimals": 1, "items": [
+      { "label": "Georgia", "value": 35.8, "detail": "12-1", "highlight": true },
+      { "label": "Utah", "value": 17.4, "detail": "13-0" },
+      { "label": "Notre Dame", "value": 12.3, "detail": "11-1" },
+      { "label": "Wake Forest", "value": 8.6, "detail": "12-1" },
+      { "label": "Indiana", "value": 5.2, "detail": "11-2" },
+      { "label": "Tennessee", "value": 5.1, "detail": "10-2" },
+      { "label": "Texas Tech", "value": 4.4, "detail": "11-2" },
+      { "label": "Texas", "value": 2.9, "detail": "10-3" }
+    ] } },
+    { "type": "p", "text": "These are the model's numbers, not official odds. Elo does not know about injuries or how styles match up inside the bracket, and one upset in the quarterfinals would reshuffle the board. Still, the shape is clear. One heavy favorite, a tight chase group of three, and a long tail of teams that need help to reach the final weekend." }
+  ],
+  "sources": [
+    { "label": "Samalytics NCAAF standings and Playoff odds", "url": "https://samalytics-ncaaf.vercel.app/standings" },
+    { "label": "ESPN College Football", "url": "https://www.espn.com/college-football/" }
+  ]
+}

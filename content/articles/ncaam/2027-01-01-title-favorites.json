@@ -1,0 +1,26 @@
+{
+  "date": "2027-01-01",
+  "category": "Bracket",
+  "title": "Three teams sit atop the model's title board",
+  "dek": "Illinois, Duke and Arizona are bunched at the top. The two unbeatens rate a step behind.",
+  "cover": { "team": "ILL", "alt": "Illinois Fighting Illini logo" },
+  "blocks": [
+    { "type": "p", "text": "The Samalytics model does not have one clear favorite in men's basketball. It rates every Division-I team on margin-adjusted results, then simulates the tournament. Illinois comes out first at 13 percent to win it, with Duke and Arizona right behind near 12 percent each." },
+    { "type": "p", "text": "The two unbeaten power teams, Vanderbilt and Texas, sit lower at 7 and 5 percent. Both are 14-0, but they have played the softest schedules among the contenders, so the model is not yet sold. Houston, Michigan State and Virginia fill out the next tier." },
+    { "type": "chart", "chart": { "kind": "bars", "title": "Illinois leads a crowded title race", "subtitle": "Championship odds from the Samalytics tournament simulation", "suffix": "%", "decimals": 1, "items": [
+      { "label": "Illinois", "value": 13.3, "detail": "12-1", "highlight": true },
+      { "label": "Duke", "value": 12.0, "detail": "12-2" },
+      { "label": "Arizona", "value": 11.5, "detail": "12-2" },
+      { "label": "Vanderbilt", "value": 6.9, "detail": "14-0" },
+      { "label": "Houston", "value": 5.9, "detail": "13-1" },
+      { "label": "Texas", "value": 4.8, "detail": "14-0" },
+      { "label": "Michigan State", "value": 4.7, "detail": "13-1" },
+      { "label": "Virginia", "value": 4.6, "detail": "13-1" }
+    ] } },
+    { "type": "p", "text": "A 13 percent favorite tells you how open the field is. In a 68-team bracket, even the best team is more likely to lose than to win, and the gap between the top three and the next five is small. These odds will move a lot between now and March as the schedule turns to league play." }
+  ],
+  "sources": [
+    { "label": "Samalytics NCAAM standings and tournament odds", "url": "https://samalytics-ncaaf.vercel.app/ncaam/standings" },
+    { "label": "ESPN Men's College Basketball", "url": "https://www.espn.com/mens-college-basketball/" }
+  ]
+}

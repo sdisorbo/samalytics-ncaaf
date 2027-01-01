@@ -12,7 +12,8 @@ export const SPORT_HOME: Record<Sport, string> = { ncaaf: "/", ncaam: "/ncaam" }
 
 export const NAV_LINKS: Record<Sport, { href: string; label: string }[]> = {
   ncaaf: [
-    { href: "/", label: "Standings" },
+    { href: "/articles", label: "Articles" },
+    { href: "/standings", label: "Standings" },
     { href: "/games", label: "Games" },
     { href: "/bracket", label: "Bracket" },
     { href: "/wins", label: "Win Totals" },
@@ -20,7 +21,8 @@ export const NAV_LINKS: Record<Sport, { href: string; label: string }[]> = {
     { href: "/elo", label: "Elo Ratings" },
   ],
   ncaam: [
-    { href: "/ncaam", label: "Standings" },
+    { href: "/ncaam/articles", label: "Articles" },
+    { href: "/ncaam/standings", label: "Standings" },
     { href: "/ncaam/games", label: "Games" },
     { href: "/ncaam/elo", label: "Elo Ratings" },
   ],

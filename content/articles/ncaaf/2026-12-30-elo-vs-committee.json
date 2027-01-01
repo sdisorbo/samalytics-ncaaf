@@ -1,0 +1,22 @@
+{
+  "date": "2026-12-30",
+  "category": "Data",
+  "title": "Where on-field Elo and the résumé rating split",
+  "dek": "The selection rating leans on who you beat. Raw Elo leans on how you played. The top seeds look different through each.",
+  "cover": { "team": "ND", "alt": "Notre Dame Fighting Irish logo" },
+  "blocks": [
+    { "type": "p", "text": "Samalytics carries two ratings for each team. One is raw Elo, which moves on game results and margin. The other is the résumé rating that feeds the Playoff selection model, which rewards wins over strong opponents. For most teams the two agree. At the top they pull apart." },
+    { "type": "p", "text": "The résumé rating is higher than Elo for every team in the chase group. Notre Dame shows the widest gap at 75 points, then Georgia at 68. These teams banked quality wins, so the selection rating holds them up even where Elo, which cares more about how close recent games were, is cooler." },
+    { "type": "chart", "chart": { "kind": "bars", "title": "The résumé rating sits above raw Elo for the contenders", "subtitle": "Résumé rating minus Elo, Playoff contenders", "decimals": 0, "items": [
+      { "label": "Notre Dame", "value": 75, "highlight": true },
+      { "label": "Georgia", "value": 68 },
+      { "label": "Utah", "value": 55 },
+      { "label": "Tennessee", "value": 50 }
+    ] } },
+    { "type": "p", "text": "Neither number is the truth on its own. The gap is a reminder of what each one measures. A team with a soft schedule and wide wins can rate well in Elo and still fall in the selection model, and a team that survived a brutal slate in tight games can do the reverse. The committee, like the résumé rating, tends to reward the schedule." }
+  ],
+  "sources": [
+    { "label": "Samalytics NCAAF standings and Playoff model", "url": "https://samalytics-ncaaf.vercel.app/standings" },
+    { "label": "College Football Playoff rankings", "url": "https://collegefootballplayoff.com/rankings" }
+  ]
+}

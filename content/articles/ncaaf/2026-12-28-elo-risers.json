@@ -1,0 +1,24 @@
+{
+  "date": "2026-12-28",
+  "category": "Data",
+  "title": "The teams that gained the most Elo this season",
+  "dek": "Oklahoma State climbed more than 400 points from September to now. Here is who else moved up.",
+  "cover": { "team": "OKST", "alt": "Oklahoma State Cowboys logo" },
+  "blocks": [
+    { "type": "p", "text": "Elo starts each season from a carried-over rating and moves with every result. Over a full year the swing shows which teams outran their preseason number. Oklahoma State moved the most, gaining about 400 points from its first game to its last." },
+    { "type": "p", "text": "Wake Forest is next at 356, and it did its climbing while staying in the Playoff chase, which is harder because beating good teams moves Elo less than beating weak ones. Florida Atlantic, Oregon State, Liberty and Georgia Southern round out the top of the board." },
+    { "type": "chart", "chart": { "kind": "bars", "title": "Oklahoma State made the biggest Elo jump", "subtitle": "Elo gained from first game to last, 2026", "prefix": "+", "decimals": 0, "items": [
+      { "label": "Oklahoma State", "value": 401, "highlight": true },
+      { "label": "Wake Forest", "value": 356 },
+      { "label": "Florida Atlantic", "value": 326 },
+      { "label": "Oregon State", "value": 310 },
+      { "label": "Liberty", "value": 276 },
+      { "label": "Georgia Southern", "value": 257 }
+    ] } },
+    { "type": "p", "text": "A big climb is not the same as a high rating. Most of these teams began the year rated low, so they had room to rise as they won. The number tracks improvement over the season, not where a team stands against the field today. For that, the standings page still rules." }
+  ],
+  "sources": [
+    { "label": "Samalytics NCAAF Elo ratings and trend", "url": "https://samalytics-ncaaf.vercel.app/elo" },
+    { "label": "ESPN College Football scores", "url": "https://www.espn.com/college-football/scoreboard" }
+  ]
+}

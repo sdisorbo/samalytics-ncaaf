@@ -1,0 +1,24 @@
+{
+  "date": "2026-12-30",
+  "category": "Data",
+  "title": "Unbeaten, but against whom?",
+  "dek": "Vanderbilt and Texas are 14-0. Their schedules have been the softest among the contenders.",
+  "cover": { "team": "VAN", "alt": "Vanderbilt Commodores logo" },
+  "blocks": [
+    { "type": "p", "text": "Two power teams are still perfect. Vanderbilt and Texas both sit at 14-0. A closer look at who they have faced explains why the model rates them below the one-loss teams above them." },
+    { "type": "p", "text": "Samalytics tracks strength of schedule as the average Elo of a team's opponents. Vanderbilt's figure is about 1502 and Texas is near 1517. The teams ahead of them have all played tougher slates. Illinois, Duke, Arizona and Houston each sit above 1620, meaning their typical opponent has been roughly a tournament-quality team." },
+    { "type": "chart", "chart": { "kind": "table", "title": "The unbeatens have faced the lightest schedules", "subtitle": "Average opponent Elo for the top of the board", "columns": ["Team", "Record", "Avg opp Elo", "Elo"], "rows": [
+      ["Vanderbilt", "14-0", 1502, 1901],
+      ["Texas", "14-0", 1517, 1869],
+      ["Illinois", "12-1", 1625, 1953],
+      ["Duke", "12-2", 1631, 1945],
+      ["Arizona", "12-2", 1639, 1945],
+      ["Houston", "13-1", 1658, 1896]
+    ] } },
+    { "type": "p", "text": "None of this means the unbeatens are frauds. Winning every game is hard against anyone, and both teams still rate inside the top eight. It does mean the record oversells them a little. League play will settle it. Both the Commodores and the Longhorns are about to face a run of opponents far stronger than the ones that built their perfect marks." }
+  ],
+  "sources": [
+    { "label": "Samalytics NCAAM standings and strength of schedule", "url": "https://samalytics-ncaaf.vercel.app/ncaam/standings" },
+    { "label": "ESPN Men's College Basketball standings", "url": "https://www.espn.com/mens-college-basketball/standings" }
+  ]
+}

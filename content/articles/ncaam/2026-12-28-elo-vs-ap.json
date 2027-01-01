@@ -1,0 +1,28 @@
+{
+  "date": "2026-12-28",
+  "category": "Data",
+  "title": "Where Elo and the AP poll see it differently",
+  "dek": "The model's top 10 mostly tracks the poll, with two loud exceptions: Arizona and Texas.",
+  "cover": { "team": "ARIZ", "alt": "Arizona Wildcats logo" },
+  "blocks": [
+    { "type": "p", "text": "The Samalytics Elo rating and the AP poll agree on the shape of the season. Illinois leads both, and most of the top 10 lines up within a few spots. The interesting part is where they part ways." },
+    { "type": "p", "text": "Arizona is the clearest split. The model has the Wildcats second on the strength of their results and schedule, while the poll has them tenth. Texas runs the other way. Voters put the unbeaten Longhorns second, but Elo, which weighs opponent quality, has them eighth." },
+    { "type": "chart", "chart": { "kind": "table", "title": "The model's top 10, next to the poll", "subtitle": "Samalytics Elo rank and rating versus AP rank", "columns": ["Elo rank", "Team", "Elo", "AP"], "rows": [
+      ["1", "Illinois", 1953, 1],
+      ["2", "Arizona", 1945, 10],
+      ["3", "Duke", 1945, 7],
+      ["4", "Vanderbilt", 1901, 5],
+      ["5", "Houston", 1896, 3],
+      ["6", "Virginia", 1881, 9],
+      ["7", "Michigan State", 1880, 4],
+      ["8", "Texas", 1869, 2],
+      ["9", "Florida", 1840, 8],
+      ["10", "UCLA", 1839, 11]
+    ] } },
+    { "type": "p", "text": "Neither list is proof. The poll reads like a ranking of records and name value, while Elo reads like a ranking of how teams have played against the field they faced. When the two disagree this much on one team, it usually means a schedule gap the record hides. The next month of league games will test which view holds." }
+  ],
+  "sources": [
+    { "label": "Samalytics NCAAM Elo ratings", "url": "https://samalytics-ncaaf.vercel.app/ncaam/elo" },
+    { "label": "AP Top 25, men's college basketball", "url": "https://apnews.com/hub/ap-top-25-college-basketball-poll" }
+  ]
+}
